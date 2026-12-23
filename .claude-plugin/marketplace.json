@@ -6,7 +6,7 @@
     {
       "name": "panda01-agents",
       "source": "./",
-      "description": "Planner, implementer and manual-verifier agents that plan, build and check a change in any repository."
+      "description": "Planner, implementer, manual-verifier and simplify agents that plan, build and check a change in any repository."
     }
   ]
 }

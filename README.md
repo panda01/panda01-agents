@@ -9,6 +9,7 @@ Shared [Claude Code](https://code.claude.com/docs) subagents for planning, build
 | [`planner`](agents/planner.md) | Opus | Finds existing code to reuse, writes the change plan with diagrams and wireframes, and gets explicit approval before any code is written. |
 | [`implementer`](agents/implementer.md) | Sonnet | Builds one unit of an approved plan, either source code or tests, and lints the files it touched. Reports anything that doesn't match the plan instead of working around it. |
 | [`manual-verifier`](agents/manual-verifier.md) | Sonnet | Reproduces a bug before a fix, or checks a finished change and the features next to it, by using the real thing: a browser, API, CLI, job or migration. Never fixes code or writes tests. |
+| [`simplify`](agents/simplify.md) | Same as your session | Suggests cleanups for changed code: duplicated or reusable code, needless complexity, wasted work and fixes made in the wrong place. The same checks as the `/simplify` command, but it never edits. |
 
 ## How they work together
 
@@ -22,14 +23,16 @@ flowchart LR
   approve -- "Yes" --> code["implementer: source code"]
   code --> verify["manual-verifier: check"]
   code --> review["Code review"]
-  verify --> clean{"Both clean?"}
+  code --> simplify["simplify: suggest cleanups"]
+  verify --> clean{"All clean?"}
   review --> clean
+  simplify --> clean
   clean -- "No, fix together" --> code
   clean -- "Yes" --> tests["implementer: tests, if planned"]
   tests --> checks["Full checks: tests, types, lint"]
 ```
 
-The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It runs alongside the verifier, or right after it when running both would go over that limit.
+The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It runs alongside the verifier, or right after it when running both would go over that limit. The `simplify` agent runs as soon as there's room. Duplicates it finds are fixed along with any bugs, and its other suggestions are listed for you to decide on.
 
 ## Add to a project
 
@@ -58,7 +61,7 @@ claude plugin marketplace add panda01/panda01-agents
 claude plugin install panda01-agents@panda01 --scope project
 ```
 
-**3. Remove old copies.** Delete `planner.md`, `implementer.md` and `manual-verifier.md` from the project's `.claude/agents/`, and from `~/.claude/agents/` if they're there. Otherwise both versions load, and Claude may pick the old one. First move any project-specific rules in them to the project's `CLAUDE.md`.
+**3. Remove old copies.** Delete `planner.md`, `implementer.md` and `manual-verifier.md` (and `simplify.md`, if there is one) from the project's `.claude/agents/`, and from `~/.claude/agents/` if they're there. Otherwise both versions load, and Claude may pick the old one. First move any project-specific rules in them to the project's `CLAUDE.md`.
 
 **4. Keep the agents' notes.** Plugin agents store what they learn under a longer folder name. If the project has notes from old copies, rename the folders:
 
