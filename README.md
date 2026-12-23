@@ -6,7 +6,7 @@ Shared [Claude Code](https://code.claude.com/docs) subagents for planning, build
 
 | Agent | Model | What it does |
 | --- | --- | --- |
-| [`planner`](agents/planner.md) | Opus | Finds existing code to reuse, writes the change plan with diagrams and wireframes, and gets explicit approval before any code is written. |
+| [`planner`](agents/planner.md) | Opus | Does all the research first, finds existing code to reuse, writes a short summary for you and a full plan for the other agents, with diagrams and wireframes, and gets explicit approval before any code is written. |
 | [`implementer`](agents/implementer.md) | Sonnet | Builds one unit of an approved plan, either source code or tests, and lints the files it touched. Reports anything that doesn't match the plan instead of working around it. |
 | [`manual-verifier`](agents/manual-verifier.md) | Sonnet | Reproduces a bug before a fix, or checks a finished change and the features next to it, by using the real thing: a browser, API, CLI, job or migration. Never fixes code or writes tests. |
 | [`simplify`](agents/simplify.md) | Same as your session | Suggests cleanups for changed code: duplicated or reusable code, needless complexity, wasted work and fixes made in the wrong place. The same checks as the `/simplify` command, but it never edits. |
@@ -102,10 +102,12 @@ These apply in every project:
 - No code is written until the plan is approved.
 - At most 2 agents run at once.
 - The implementer never runs git commands that change anything, so its work is left uncommitted for you to review.
+- Every plan is two linked files: a short summary you review, and the full plan the agents build from. Approving the summary approves both.
+- Plans come with the research already done and its sources listed. The only open questions are ones you have to decide.
 - Plans reuse or extend existing code before adding new code, and show what was searched.
 - Tests are written only after the change has passed both the manual check and the code review.
 - Temporary files and plans go in the project's scratch folder, or `claude_tmp/` if it doesn't name one. Add that folder to `.gitignore`.
-- Plans are reviewed in [Plannotator](https://github.com/backnotprop/plannotator) when it's installed, and in chat otherwise.
+- Plans are reviewed in [Plannotator](https://github.com/backnotprop/plannotator) when it's installed, with the summary first. Otherwise the summary is shown in chat with the path to the full plan.
 
 ## Making changes
 
