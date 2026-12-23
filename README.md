@@ -31,18 +31,43 @@ flowchart LR
 
 The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It runs alongside the verifier, or right after it when running both would go over that limit.
 
-## Install
+## Add to a project
 
-Copy the agents into a project, from that project's root:
+This repository is a Claude Code plugin (`panda01-agents`) and the marketplace that serves it (`panda01`).
 
-```sh
-mkdir -p .claude/agents
-cp /path/to/panda01-agents/agents/*.md .claude/agents/
+**1. Declare it, once per project.** Add this to the project's `.claude/settings.json`, keeping anything already there, and commit it:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "panda01": {
+      "source": { "source": "github", "repo": "panda01/panda01-agents" },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "panda01-agents@panda01": true
+  }
+}
 ```
 
-This overwrites any agents there with the same names. To use them in every project on a machine, copy them to `~/.claude/agents/` instead. A project's own agent takes priority over a global one with the same name.
+**2. Install it, once per project on each machine.** From the project's root:
 
-Start a new Claude Code session, then run `/agents` to check that they loaded.
+```sh
+claude plugin marketplace add panda01/panda01-agents
+claude plugin install panda01-agents@panda01 --scope project
+```
+
+**3. Remove old copies.** Delete `planner.md`, `implementer.md` and `manual-verifier.md` from the project's `.claude/agents/`, and from `~/.claude/agents/` if they're there. Otherwise both versions load, and Claude may pick the old one. First move any project-specific rules in them to the project's `CLAUDE.md`.
+
+**4. Keep the agents' notes.** Plugin agents store what they learn under a longer folder name. If the project has notes from old copies, rename the folders:
+
+```sh
+mv .claude/agent-memory/planner .claude/agent-memory/panda01-agents-planner
+mv .claude/agent-memory/manual-verifier .claude/agent-memory/panda01-agents-manual-verifier
+```
+
+Start a new session and run `/agents` to check. The agents appear with the plugin's name in front, such as `panda01-agents:planner`.
 
 ## Set up a project
 
@@ -81,6 +106,16 @@ These apply in every project:
 
 ## Making changes
 
-Edit the agents here, then copy them to the projects that use them. Copies don't update themselves.
+1. Edit the agents here.
+2. Run `claude plugin validate .` to check the files.
+3. To try the change before pushing, run `claude --plugin-dir /path/to/panda01-agents` in any project.
+4. Commit and push.
+
+There is no version number to bump: every pushed commit is a new version. Projects pick it up in the background, within about 10 minutes of the first message in a session, and use it from the next session. To update right away:
+
+```sh
+claude plugin marketplace update panda01
+claude plugin update panda01-agents@panda01 --scope project
+```
 
 Keep anything about a single project out of these files. It belongs in that project's `CLAUDE.md`.

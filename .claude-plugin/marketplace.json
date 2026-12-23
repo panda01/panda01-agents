@@ -1,0 +1,12 @@
+{
+  "name": "panda01",
+  "description": "Shared Claude Code agents.",
+  "owner": { "name": "panda01" },
+  "plugins": [
+    {
+      "name": "panda01-agents",
+      "source": "./",
+      "description": "Planner, implementer and manual-verifier agents that plan, build and check a change in any repository."
+    }
+  ]
+}

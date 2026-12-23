@@ -1,0 +1,6 @@
+{
+  "name": "panda01-agents",
+  "description": "Planner, implementer and manual-verifier agents that plan, build and check a change in any repository.",
+  "author": { "name": "panda01" },
+  "repository": "https://github.com/panda01/panda01-agents"
+}
