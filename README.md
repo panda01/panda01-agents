@@ -124,3 +124,37 @@ claude plugin update panda01-agents@panda01 --scope project
 ```
 
 Keep anything about a single project out of these files. It belongs in that project's `CLAUDE.md`.
+
+## Measuring token spend
+
+`tools/agent-usage/agent_usage.py` reports how many tokens each agent uses, split by the version of its definition file. It reads the Claude Code transcripts on your machine (`~/.claude/projects`) and changes nothing there. It needs only Python 3, with no packages.
+
+```sh
+python3 tools/agent-usage/agent_usage.py report                    # every agent and version
+python3 tools/agent-usage/agent_usage.py report --agent planner --since 2026-12-01 --project forge
+python3 tools/agent-usage/agent_usage.py report --json             # or --csv
+python3 tools/agent-usage/agent_usage.py runs --agent simplify     # one line per run
+python3 tools/agent-usage/agent_usage.py versions                  # each version, when it was first seen and where
+python3 tools/agent-usage/agent_usage.py diff <version> <version>  # what changed between two versions (prefixes work)
+```
+
+A **version** is the first 12 hex digits of the sha256 of the file's text, so the same text gets the same id wherever it came from (a project copy, `~/.claude/agents` or the plugin). Token figures are medians and 90th percentiles per run, counting each API response once. `$` is the API-equivalent price from `tools/agent-usage/pricing.json` (list prices, dated). It's a yardstick only: a claude.ai plan isn't billed per token. Update that file when prices change.
+
+**How a run is matched to a version.** No transcript records which agent text a run used, so the tool works it out:
+
+- **Plugin runs** (`panda01-agents:<agent>`): plugins load when a session starts, from one cache folder per commit. The run gets the newest published commit that had reached this machine (its cache folder, install record or, failing those, commit time) when its session began, and that defines the agent.
+- **Project and user copies** (before the plugin): Claude Code uses the closest `.claude/agents/<agent>.md` between the working directory and the repository root, then `~/.claude/agents/<agent>.md`, and rereads a file when it changes. Each file's history is rebuilt from git commits (read-only), Claude Code's file backups in `~/.claude/file-history`, and the Write, Edit and full Read results in transcripts. The run gets the content the file had when it started.
+
+Each run also gets a **confidence**:
+
+| Confidence | Meaning |
+| --- | --- |
+| `exact` | The evidence pins down the content the run used. |
+| `inferred` | A best guess from timing: a plugin update that a long-running session may not have loaded, or a deleted worktree read from its branch in the main checkout. |
+| `uncertain` | The file changed with no record of when (an edit outside Claude, or a commit of work edited earlier), or no definition file could be found. The run is credited to the content seen before the change; the note names the other candidate. |
+
+`report` shows the mix as e/i/u, and `runs --json` gives the reason for each run.
+
+Limits: a session that ran the plugin from a local folder (`claude --plugin-dir`) is credited to the installed commit, not to the uncommitted files. Agent files in subfolders of `.claude/agents` are matched by file name only. Rebuilt versions and a scan index are cached in `~/.cache/panda01-agents/`, so later runs take a few seconds. Delete that folder to rebuild from scratch.
+
+Tests: `python3 -m unittest discover -s tools/agent-usage/tests`.
