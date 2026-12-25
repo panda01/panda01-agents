@@ -1,5 +1,14 @@
 # AI journal
 
+## 2026-12-24 23:52 EST — commit e46791df8a644b58483b5b8b8883d3f1ff8cacec
+
+**Goal:** have the test code a change adds get a light check too, and make every check look only at the edits the change is making now, never the whole repo or earlier commits. Until now `simplify` ran only in Phase 3, before any tests existed, so test code never got reuse or duplication suggestions. Tests get `simplify` only, with no code review: running them is their check.
+
+- `planner`: new rule "Every check runs on the edits this change is making". The review, `simplify`, the light test review and the Phase 5 chain look only at the uncommitted edits (`git status --porcelain` with untracked files, `git diff HEAD` for lines). Phase 3 now briefs `simplify` with that file list.
+- `planner`: new "Light test review" step at the end of Phase 4, run only when tests were written. It sends `simplify` in test-review mode the test edits: new test files whole, and only the changed lines of existing ones. Suggestions outside those edits are neither fixed nor listed. `DUPLICATE` fixes go to a new test-unit implementer, and `OPTIONAL` ones are listed for the user. It runs once, and again only on lines where a fix added a new helper, fixture or test file. The Phase 4 plan requirements, the Phase 5 heading and the self-checks were updated to match.
+- `simplify`: with no target in the brief, it now reviews only the uncommitted edits. It no longer adds the branch's committed diff unless the brief names it. New "Test-review mode": Reuse angle only (existing fixtures, factories, mocks, helpers and setup, and setup copied between the new tests), reports only on the listed test lines, never suggests dropping or weakening a test, and uses only `DUPLICATE` and `OPTIONAL`.
+- README: diagram and rules updated to match.
+
 ## 2026-12-24 23:20 EST — commit 7896d0c1f0be5d33acf97deddadb8a6010391528
 
 **Goal:** make the final check chain (tests, type check, duplication check, coverage, lint) check only the files the change added or modified, not the whole repo every time. When every changed file passes, that is accepted as the change passing CI.

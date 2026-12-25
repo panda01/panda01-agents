@@ -29,10 +29,13 @@ flowchart LR
   simplify --> clean
   clean -- "No, fix together" --> code
   clean -- "Yes" --> tests["implementer: tests, if planned"]
-  tests --> checks["Checks on the changed files: tests, types, lint"]
+  tests --> testreview["simplify: light check of the new tests"]
+  testreview --> checks["Checks on the changed files: tests, types, lint"]
 ```
 
 The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It runs alongside the verifier, or right after it when running both would go over that limit. The `simplify` agent runs as soon as there's room. Duplicates it finds, new ones and old ones in code the change builds on, are fixed along with any bugs, and its other suggestions are listed for you to decide on.
+
+When tests are written, `simplify` checks them too, looking only for reuse and duplication. There is no code review of the tests; running them is the check. Every check, before and after the tests, covers only the edits the change is making, never the rest of the repo.
 
 ## Add to a project
 
@@ -106,6 +109,8 @@ These apply in every project:
 - Plans come with the research already done and its sources listed. The only open questions are ones you have to decide.
 - The goal is no new duplicate code. Plans reuse or extend existing code before adding new code, search by name and by value (the same strings, numbers, keys and paths), show what was searched, and ask you where similar code might live and what else shares the feature. Duplicates that already exist in code the change builds on are folded into one.
 - Tests are written only after the change has passed both the manual check and the code review.
+- New and changed test code gets a light `simplify` check for reuse and duplication, limited to the lines the change made.
+- Every check (review, `simplify`, tests, types, lint) runs only on the edits the change is making, never on the whole repo.
 - Temporary files and plans go in the project's scratch folder, or `claude_tmp/` if it doesn't name one. Add that folder to `.gitignore`.
 - Plans are reviewed in [Plannotator](https://github.com/backnotprop/plannotator) when it's installed, with the summary first. Otherwise the summary is shown in chat with the path to the full plan.
 
