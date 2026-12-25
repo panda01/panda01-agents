@@ -1,5 +1,16 @@
 # AI journal
 
+## 2026-12-25 10:45 EST — commit 204f29e
+
+**Goal:** have the planner ask the questions it already knows before it writes the plan, instead of holding them for the plan summary, so the plan is written once with the answers settled. Also have the planner use a language server (LSP) for code tasks, and ask the user to install one when none is available.
+
+- `planner`: new "Questions Before the Plan" section. After research and before writing any plan file, the planner returns a `QUESTIONS BEFORE PLAN` report in a set format (header, question, multi-select, 2–4 options with the recommendation first). The main thread asks them with AskUserQuestion and sends the answers back to the same planner through SendMessage. Only questions that come up while writing the plan go in the summary as Plannotator blocks. The reuse question, the Phase 4 test question, the workflow step, the Plannotator step 3 and the self-checks were updated to match.
+- `planner` description: replaced "never ask plan questions in chat (prose or AskUserQuestion)" with the pre-plan question flow for the main thread.
+- `planner`: new "Code intelligence (LSP)" section and `LSP` added to its tools. For code tasks it checks for a working language server and uses it for definitions, references, callers, types, symbols and diagnostics, with grep still covering literal values and what the server cannot see. With no server, it asks before the plan whether to install the matching `*-lsp` plugin from `claude-plugins-official` (then restart and start a new planner) or plan with grep only. It never installs anything itself. Skipped for tasks with no code.
+- README rules updated to match.
+- `implementer` and `manual-verifier`: `LSP` added to their tools, with a "Code intelligence (LSP)" section each. The implementer checks the real signatures of what the plan names (a difference is a mismatch), finds callers before changing a signature or export (callers outside its unit are reported, not edited), and reads diagnostics on its own files. The verifier uses references and call hierarchy to map the blast radius for regression checks, follows the failing path in Mode A, and reports new diagnostics as supporting evidence only. With no language server, both carry on with grep and say so in their report. Neither asks the user to install one, because the planner already asked before the plan.
+- Telling them to use it: the planner names the language server (or "none: grep only") in Section 3a and in the Phase 2 handoff, and lists the symbols each unit and the verifier should check with it. The implementer and verifier descriptions tell the main thread to pass that along in every brief.
+
 ## 2026-12-25 00:46 EST — commit 68632590ed5e89efd269667861ef8b71c9eb0005
 
 **Goal:** apply the no-duplicates rule to tests too: tests should not check the same behavior twice, as far as possible. Plans already avoided duplicate source code, but nothing stopped a new test from repeating an existing test, testing shared logic again through every caller, or asserting the same thing in a unit test and an end-to-end test.
