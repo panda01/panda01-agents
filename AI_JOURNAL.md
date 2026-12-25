@@ -1,5 +1,13 @@
 # AI journal
 
+## 2026-12-24 23:20 EST — commit 7896d0c1f0be5d33acf97deddadb8a6010391528
+
+**Goal:** make the final check chain (tests, type check, duplication check, coverage, lint) check only the files the change added or modified, not the whole repo every time. When every changed file passes, that is accepted as the change passing CI.
+
+- `planner`: Phase 5 is now "Verification chain on the changed files". The changed files come from `git status --porcelain`, untracked files included. Each check is scoped: tests are the touched test files plus those the runner ties to changed source (`--findRelatedTests`, `vitest related`); a type checker that can only run project-wide is run, but only errors in changed files are acted on; duplication counts only clones with a copy in a changed file; coverage covers only changed source files; lint covers only changed files. The plan names the scoped command for each step. Self-check wording updated to match.
+- `implementer`: no longer knows about the check chain. Its rules say what it may run (lint on its own files, and a test unit's own test files) instead of listing the chain's checks and saying the orchestrator runs them. The description, which the orchestrator reads to dispatch it, now says "a failing test, a lint error" instead of naming the chain, and still says it is not for running the whole test suite or coverage.
+- README diagram updated to match.
+
 ## 2026-12-24 20:41 EST — commit 63dca76a81dbd886ded65fa2694700d93ee00b50
 
 **Goal:** stop the agents from adding too much code. Changes should add no new duplicate code wherever possible, and duplicates that already exist in code a change builds on should be cleaned up as part of it.

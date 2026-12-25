@@ -267,7 +267,14 @@ Unit tests follow a lighter rule: add them when the change introduces pure-logic
 
 Before declaring whether tests will or will not be written, the planner MUST actually search the project's test folders for existing coverage of the affected area — never assume.
 
-**Phase 5 — Full verification command sequence** (the code review and simplify suggestions already ran in Phase 3): tests → type check → duplication check → coverage → lint. Use the order the project's own rules give, if they give one. Name the exact command for each step in the plan, and leave out the steps the project has no command for. The orchestrator runs the chain once; every finding (a failing test, a lint error, duplicated code) goes to a new implementer for the unit that owns the file, code unit or test unit, one per unit per round, briefed with the plan file, the unit, what changed since and the exact fixes; it fixes them and lints its files again. Restart the chain on any source change. A change to non-test source that could affect behavior goes back through Phases 2 and 3 first.
+**Phase 5 — Verification chain on the changed files** (the code review and simplify suggestions already ran in Phase 3): tests → type check → duplication check → coverage → lint. Use the order the project's own rules give, if they give one. Every check runs only on the files this change added or modified (from `git status --porcelain`, untracked files included), never on the whole repo. When every changed file passes every check, the chain passes, and that is accepted as the change passing CI: nothing outside the changed files is run or fixed. Scope each check like this:
+- Tests: the test files the change added or modified, plus the tests the project's runner ties to the changed source files when it has an option for that (such as `jest --findRelatedTests` or `vitest related`).
+- Type check: give it the changed files when the tool can check files on their own. When it can only check the whole project (such as `tsc` with the project's config), run it and act only on errors in the changed files.
+- Duplication check: only clones with at least one copy in a changed file.
+- Coverage: coverage of the changed source files only, from the scoped test run above.
+- Lint: the changed files only.
+
+Name the exact scoped command for each step in the plan, and leave out the steps the project has no command for. The orchestrator runs the chain once; every finding (a failing test, a lint error, duplicated code) goes to a new implementer for the unit that owns the file, code unit or test unit, one per unit per round, briefed with the plan file, the unit, what changed since and the exact fixes; it fixes them and lints its files again. Restart the chain on any source change. A change to non-test source that could affect behavior goes back through Phases 2 and 3 first.
 
 **For the manual-verifier handoff (Phase 2), the plan MUST specify:**
 - The agent to dispatch, by its full name: `panda01-agents:manual-verifier`
@@ -443,7 +450,7 @@ Plans are reviewed in **Plannotator** (a browser UI where the user annotates, an
 - Does Section 3 include a **Section 3a Parallelization Plan** that either (a) splits Phase 1 into a sequential prelude + N work units in waves of at most 2, each with disjoint file sets and a locked contract, OR (b) explicitly justifies why a single sequential unit is the right call (genuinely small change with no seam)?
 - For every parallel unit: are its file set, owned surface, prelude dependencies, and inter-unit contract all stated explicitly enough that a fresh sub-agent can act on them without further questions?
 - Have I avoided splits where two units would write the same file, or where one unit depends on another's runtime output without a locked contract?
-- Does Section 4 explicitly call out the phase ordering (Phase 0 reproduction if applicable → Phase 1 source code → Phase 2 manual-verifier and Phase 3 code review and `simplify` suggestions on the same revision → Phase 4 tests → Phase 5 full verification chain)?
+- Does Section 4 explicitly call out the phase ordering (Phase 0 reproduction if applicable → Phase 1 source code → Phase 2 manual-verifier and Phase 3 code review and `simplify` suggestions on the same revision → Phase 4 tests → Phase 5 verification chain on the changed files)?
 - For bug/regression requests: did I include Phase 0 (reproduction by the manual-verifier) BEFORE any source-code phase, with explicit instructions that the bug must reproduce before a fix is attempted?
 - For all requests: does Section 4 explicitly name the `manual-verifier` agent as the gate between source-code implementation and test writing?
 - Does Section 4 explicitly state whether Phase 4 will write tests (per the Phase 4 rule) or skip them — and does the strategy include the manual-verifier steps, the Phase 3 code review and `simplify` suggestions, and the Phase 5 verification chain?

@@ -29,7 +29,7 @@ flowchart LR
   simplify --> clean
   clean -- "No, fix together" --> code
   clean -- "Yes" --> tests["implementer: tests, if planned"]
-  tests --> checks["Full checks: tests, types, lint"]
+  tests --> checks["Checks on the changed files: tests, types, lint"]
 ```
 
 The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It runs alongside the verifier, or right after it when running both would go over that limit. The `simplify` agent runs as soon as there's room. Duplicates it finds, new ones and old ones in code the change builds on, are fixed along with any bugs, and its other suggestions are listed for you to decide on.
