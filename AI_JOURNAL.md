@@ -1,5 +1,15 @@
 # AI journal
 
+## 2026-12-24 20:41 EST — commit 63dca76a81dbd886ded65fa2694700d93ee00b50
+
+**Goal:** stop the agents from adding too much code. Changes should add no new duplicate code wherever possible, and duplicates that already exist in code a change builds on should be cleaned up as part of it.
+
+- `planner`: added "Reuse Before You Write" step 6. Whenever a plan adds or generalizes something, the summary asks the user (as a `:::question-text` block, showing the searches already run) where similar code might already live and which other components do or will share the feature. Places the user names go into the Reuse Inventory. Step 3 now also folds existing copies of the code the plan reuses, extends or edits. Added matching self-checks, and Phase 3 rules for the new `EXISTING DUPLICATE` suggestions: fixed in the same pass once every copy is confirmed to do the same job, the verifier re-checks moved callers, and a fold that changes behaviour goes to the user.
+- `simplify`: its stated goal is now no new duplicate code and as little new code as possible. It has a new "Existing duplicates" angle and an `EXISTING DUPLICATE` kind for copies of code the change calls, extends or edits, listing every copy, how the copies differ and the callers to move.
+- `planner` and `simplify` search by value as well as by name: the literal strings, numbers, keys, URLs, regexes, messages and config keys code uses, since copies often get renamed but keep the same values.
+- `implementer` is unchanged: the search for existing code is done by the planner before the plan and by simplify after the code, so the implementer just follows the plan.
+- README updated to match.
+
 ## 2026-12-24 17:53 EST — commit 6c04914ee0202b3aea10177538a75cc84c796f6d
 
 **Goal:** see what each agent (planner, implementer, manual-verifier, simplify) costs in tokens, version by version, so a change to an agent file can be judged on whether it made the agent cheaper or more expensive.
