@@ -109,7 +109,8 @@ These apply in every project:
 - Plans come with the research already done and its sources listed. The only open questions are ones you have to decide.
 - The goal is no new duplicate code. Plans reuse or extend existing code before adding new code, search by name and by value (the same strings, numbers, keys and paths), show what was searched, and ask you where similar code might live and what else shares the feature. Duplicates that already exist in code the change builds on are folded into one.
 - Tests are written only after the change has passed both the manual check and the code review.
-- New and changed test code gets a light `simplify` check for reuse and duplication, limited to the lines the change made.
+- Tests don't check the same behavior twice. Plans search the existing tests before adding one, extend an existing test when it almost covers the case, test shared code once in its own tests instead of through every caller, and don't assert the same thing in both unit and end-to-end tests. When duplicated code is folded into one piece, its duplicated tests are merged too.
+- New and changed test code gets a light `simplify` check for reuse and duplication, including test cases that repeat another test, limited to the lines the change made.
 - Every check (review, `simplify`, tests, types, lint) runs only on the edits the change is making, never on the whole repo.
 - Temporary files and plans go in the project's scratch folder, or `claude_tmp/` if it doesn't name one. Add that folder to `.gitignore`.
 - Plans are reviewed in [Plannotator](https://github.com/backnotprop/plannotator) when it's installed, with the summary first. Otherwise the summary is shown in chat with the path to the full plan.

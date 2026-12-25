@@ -242,7 +242,8 @@ All of them count toward the limit of 2 agents: while the verifier runs, the rev
 
 *Simplify suggestions.* The orchestrator dispatches the `simplify` agent (`subagent_type: "panda01-agents:simplify"`) on the same uncommitted changes, with the plan file path and the list of changed files from `git status --porcelain`. It suggests cleanups and never edits. Do not use the `/simplify` command here: it edits the code straight away.
 - `DUPLICATE` suggestions are fixed in the same pass, once the orchestrator has confirmed the existing code really does the same job.
-- `EXISTING DUPLICATE` suggestions (duplicates that already existed in code the change uses or touches) are fixed in the same pass too, once the orchestrator has read every copy and confirmed they do the same job. The verifier's re-check then covers each caller that was moved onto the shared piece. When folding the copies would change what any caller does, the suggestion goes to the user instead.- `OPTIONAL` suggestions are listed for the user to decide on. They never hold up the work.
+- `EXISTING DUPLICATE` suggestions (duplicates that already existed in code the change uses or touches) are fixed in the same pass too, once the orchestrator has read every copy and confirmed they do the same job. The verifier's re-check then covers each caller that was moved onto the shared piece. When folding the copies would change what any caller does, the suggestion goes to the user instead.
+- `OPTIONAL` suggestions are listed for the user to decide on. They never hold up the work.
 - A suggestion that contradicts the approved plan goes to the user, not to an implementer.
 - It runs once per change, and again only when the fixes added a new function, type, component or file.
 

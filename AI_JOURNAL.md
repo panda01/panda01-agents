@@ -1,5 +1,15 @@
 # AI journal
 
+## 2026-12-25 00:46 EST — commit 68632590ed5e89efd269667861ef8b71c9eb0005
+
+**Goal:** apply the no-duplicates rule to tests too: tests should not check the same behavior twice, as far as possible. Plans already avoided duplicate source code, but nothing stopped a new test from repeating an existing test, testing shared logic again through every caller, or asserting the same thing in a unit test and an end-to-end test.
+
+- `planner`: new "Test each behavior once" rules in Phase 4: search the existing tests (by name and by value) before planning a test, extend an existing test that almost covers the case, test shared code once in its own tests and have callers' tests cover only what each caller adds, one level (unit or end-to-end) per behavior, merge the duplicated tests of code being folded into one piece (listing each removed test and what now covers it; unclear cases go to the user), and share setup between new tests.
+- `planner`: each planned assertion in Section 3a carries a `Coverage checked:` line; the Phase 4 plan statement and the self-checks were updated to match. The light test review now handles `REDUNDANT TEST` suggestions: removed or merged once the orchestrator confirms the other test checks the same behavior with the same inputs, or sent to the user when removal would leave something unchecked.
+- `planner`: fixed a run-on line in Phase 3 where the `OPTIONAL` bullet was joined to the `EXISTING DUPLICATE` bullet.
+- `simplify`: test-review mode now looks for redundant tests (same behavior and inputs as an existing or another new test, shared logic re-tested through a caller, unit branches re-asserted end to end) and reports them with the new `REDUNDANT TEST` kind. Description and report format updated.
+- README rules updated to match.
+
 ## 2026-12-24 23:52 EST — commit e46791df8a644b58483b5b8b8883d3f1ff8cacec
 
 **Goal:** have the test code a change adds get a light check too, and make every check look only at the edits the change is making now, never the whole repo or earlier commits. Until now `simplify` ran only in Phase 3, before any tests existed, so test code never got reuse or duplication suggestions. Tests get `simplify` only, with no code review: running them is their check.
