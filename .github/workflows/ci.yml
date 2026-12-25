@@ -1,0 +1,72 @@
+name: CI
+
+# Every push to any branch. Each job checks a different part of the repository.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Plugin validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      # The latest Claude Code, so the plugin is checked against the rules the
+      # people installing it run.
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code
+      - name: Validate the plugin and marketplace (warnings fail)
+        run: claude plugin validate --strict .
+
+  version:
+    name: Version bump
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the check diffs against earlier commits
+      - uses: actions/setup-python@v7
+        with:
+          python-version: 3.x
+      - name: Check the version was bumped for plugin changes
+        run: >-
+          python3 tools/ci/check_version.py
+          --branch "$GITHUB_REF_NAME"
+          --default-branch "${{ github.event.repository.default_branch }}"
+          --before "${{ github.event.before }}"
+
+  tests:
+    name: Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: 3.x
+      - name: agent-usage tests
+        run: python3 -m unittest discover -s tools/agent-usage/tests -v
+      - name: CI script tests
+        run: python3 -m unittest discover -s tools/ci/tests -v
+
+  links:
+    name: Markdown links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Local links and #anchors only; https:// links are not fetched.
+      - name: Check links in Markdown files
+        uses: lycheeverse/lychee-action@v2
+        with:
+          lycheeVersion: v0.24.2
+          args: --offline --include-fragments --no-progress './**/*.md'
+          fail: true

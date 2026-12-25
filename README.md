@@ -107,7 +107,7 @@ These apply in every project:
 - The implementer never runs git commands that change anything, so its work is left uncommitted for you to review.
 - Every plan is two linked files: a short summary you review, and the full plan the agents build from. Approving the summary approves both.
 - Plans come with the research already done and its sources listed. The only open questions are ones you have to decide.
-- Questions the planner already knows after its research are asked in chat (AskUserQuestion) before the plan is written. Only questions that come up while writing the plan appear in the summary.
+- The planner asks each question in chat (AskUserQuestion) as soon as it comes up, during research or while writing the plan, instead of saving questions for the end. It pauses, gets the answer, and carries on, so the finished plan has no open questions.
 - For tasks that involve code, the planner, implementer and manual-verifier use a language server (the `LSP` tool) for definitions, references and callers. If none is installed for the project's language, it asks you to install one (for example `/plugin install typescript-lsp@claude-plugins-official`) before planning, or to go ahead with text search only.
 - The goal is no new duplicate code. Plans reuse or extend existing code before adding new code, search by name and by value (the same strings, numbers, keys and paths), show what was searched, and ask you where similar code might live and what else shares the feature. Duplicates that already exist in code the change builds on are folded into one.
 - Tests are written only after the change has passed both the manual check and the code review.
@@ -120,11 +120,12 @@ These apply in every project:
 ## Making changes
 
 1. Edit the agents here.
-2. Run `claude plugin validate .` to check the files.
-3. To try the change before pushing, run `claude --plugin-dir /path/to/panda01-agents` in any project.
-4. Commit and push.
+2. Bump `version` in `.claude-plugin/plugin.json` ([semver](https://semver.org): patch for wording fixes, minor for new behavior, major for changes that break how projects use the agents). Set it only there, not in `marketplace.json`.
+3. Run `claude plugin validate --strict .` to check the files.
+4. To try the change before pushing, run `claude --plugin-dir /path/to/panda01-agents` in any project.
+5. Commit and push.
 
-There is no version number to bump: every pushed commit is a new version. Projects pick it up in the background, within about 10 minutes of the first message in a session, and use it from the next session. To update right away:
+Installed copies update only when the version changes: a pushed commit that keeps the same version never reaches anyone. Projects pick up a new version in the background, within about 10 minutes of the first message in a session, and use it from the next session. To update right away:
 
 ```sh
 claude plugin marketplace update panda01
@@ -132,6 +133,21 @@ claude plugin update panda01-agents@panda01 --scope project
 ```
 
 Keep anything about a single project out of these files. It belongs in that project's `CLAUDE.md`.
+
+### CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push to any branch:
+
+| Job | What it checks |
+| --- | --- |
+| Plugin validation | `claude plugin validate --strict .` with the latest Claude Code. Warnings fail too. |
+| Version bump | `tools/ci/check_version.py`: `plugin.json` has a semver version, `marketplace.json` sets none, the version never goes down, and it went up if any plugin file changed. On `master` the push is compared with the commit before it; on other branches, with where the branch forked from `master`, so a branch needs one bump in total. Files Claude Code never loads from the plugin don't need a bump: `tools/`, `.github/`, `.claude/`, `README.md`, `AI_JOURNAL.md`, `.gitignore` and `LICENSE`. |
+| Python tests | The `tools/agent-usage` and `tools/ci` tests on the latest Python. |
+| Markdown links | [lychee](https://github.com/lycheeverse/lychee), offline: links to files in the repo and `#anchors` must exist. `https://` links aren't fetched. |
+
+To run them locally: `claude plugin validate --strict .`, `python3 tools/ci/check_version.py --branch <branch> --default-branch master`, the two test commands below, and `docker run --rm -v "$PWD":/repo:ro -w /repo lycheeverse/lychee --offline --include-fragments --no-progress './**/*.md'`.
+
+This repository's own instructions for Claude are in `.claude/CLAUDE.md`. A `CLAUDE.md` at the root would be the plugin root, where Claude Code doesn't load it and the validator warns.
 
 ## Measuring token spend
 
@@ -150,7 +166,7 @@ A **version** is the first 12 hex digits of the sha256 of the file's text, so th
 
 **How a run is matched to a version.** No transcript records which agent text a run used, so the tool works it out:
 
-- **Plugin runs** (`panda01-agents:<agent>`): plugins load when a session starts, from one cache folder per commit. The run gets the newest published commit that had reached this machine (its cache folder, install record or, failing those, commit time) when its session began, and that defines the agent.
+- **Plugin runs** (`panda01-agents:<agent>`): plugins load when a session starts, from one cache folder per version. Before the plugin set a `version`, every commit was its own version, named by its first 12 hex digits. Since then a version is published by the commit that introduced it, unless an install record names the exact commit. Commits that kept a version string count only as doubt, since a fresh install could have picked one up. The run gets the newest published version that had reached this machine (its cache folder, install record or, failing those, commit time) when its session began, and that defines the agent.
 - **Project and user copies** (before the plugin): Claude Code uses the closest `.claude/agents/<agent>.md` between the working directory and the repository root, then `~/.claude/agents/<agent>.md`, and rereads a file when it changes. Each file's history is rebuilt from git commits (read-only), Claude Code's file backups in `~/.claude/file-history`, and the Write, Edit and full Read results in transcripts. The run gets the content the file had when it started.
 
 Each run also gets a **confidence**:
@@ -165,4 +181,4 @@ Each run also gets a **confidence**:
 
 Limits: a session that ran the plugin from a local folder (`claude --plugin-dir`) is credited to the installed commit, not to the uncommitted files. Agent files in subfolders of `.claude/agents` are matched by file name only. Rebuilt versions and a scan index are cached in `~/.cache/panda01-agents/`, so later runs take a few seconds. Delete that folder to rebuild from scratch.
 
-Tests: `python3 -m unittest discover -s tools/agent-usage/tests`.
+Tests: `python3 -m unittest discover -s tools/agent-usage/tests`, and for the CI scripts `python3 -m unittest discover -s tools/ci/tests`.

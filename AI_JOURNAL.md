@@ -1,5 +1,25 @@
 # AI journal
 
+## 2026-12-25 17:13 EST — commit 94beb5e
+
+**Goal:** give this repository CI that catches a broken plugin before projects install it: strict plugin validation, a version bump on every plugin change, the Python tests and local Markdown links, on every push to any branch. Strict validation required a plugin version and moving the repo's CLAUDE.md out of the plugin root. Adding a version changes how installs update, so the CI also makes sure no plugin change ships without a bump, and the token-usage tool learned to read version-named installs.
+
+- `.github/workflows/ci.yml`: four jobs. `claude plugin validate --strict .` with the latest Claude Code, the version-bump check, the `tools/agent-usage` and `tools/ci` tests on the latest Python, and lychee 0.24.2 offline (file links and `#anchors`, no `https://` fetches).
+- `.claude-plugin/plugin.json`: `"version": "1.0.0"`, set only there as the docs advise (it overrides the marketplace entry). From now on installed copies update only when it changes.
+- `tools/ci/check_version.py` (new, with tests): semver version present, none in `marketplace.json`, never lower, and higher whenever a plugin file changed. Dev-only paths (`tools/`, `.github/`, `.claude/`, `README.md`, `AI_JOURNAL.md`, `.gitignore`, `LICENSE`) need no bump. On `master` it compares with the commit before the push. On other branches it compares with the fork point from `master`, so a branch needs one bump in total.
+- `CLAUDE.md` moved to `.claude/CLAUDE.md`. Claude Code still loads it for this repo, and the validator no longer warns that a plugin-root CLAUDE.md is never loaded.
+- `tools/agent-usage/versions.py`: `PluginHistory` now computes each commit's version the way Claude Code does (`plugin.json`, then the marketplace entry, then the 12-digit commit prefix) and finds cache folders and install records by that version. A pinned version is published by the commit that introduced it, or the commit an install record names (`gitCommitSha`). Later commits that kept the string count only as doubt. Versionless history is unchanged: all 643 runs on this machine were attributed exactly as before. 4 new tests.
+- README: release steps (bump the version, strict validate), a CI section, and the plugin-run matching rule updated.
+
+## 2026-12-25 15:59 EST — commit 94beb5e
+
+**Goal:** have the planner ask each question the moment it comes up, during research or while writing the plan, instead of holding questions until all research is done (`QUESTIONS BEFORE PLAN`) or until the plan is finished (Plannotator question blocks in the summary). The user decides while the question is fresh, and the planner never builds research or plan text on a guess the answer would undo.
+
+- `planner`: "Questions Before the Plan" replaced by "Ask Questions As They Come Up". As soon as a question has come up and the research that question itself needs is done, the planner pauses and returns a `QUESTIONS FOR USER` report (same format as before, plus a line saying where it paused). Questions already ready at that moment go together, but it never waits to collect more. After the answers it carries on from where it paused, rewriting any plan text an answer changes, and may pause again. Covers scope, intent, approaches, shortcuts, the reuse question, the Phase 4 test question, fixtures, research blockers and the language-server install request.
+- `planner`: the summary no longer has a Questions section or Plannotator `:::question` blocks, and neither plan file carries open questions. The shortcuts line at the top of the summary stays in bold, now listing the shortcuts the user chose to keep after being asked. The reuse question example, the Phase 4 statement, Section 1, the Plannotator steps, the workflow and the self-checks were updated to match.
+- `planner` description: tells the main thread to ask each `QUESTIONS FOR USER` report right away and send answers back to the same planner, which may pause several times per plan.
+- README rule updated to match.
+
 ## 2026-12-25 10:45 EST — commit 204f29e
 
 **Goal:** have the planner ask the questions it already knows before it writes the plan, instead of holding them for the plan summary, so the plan is written once with the answers settled. Also have the planner use a language server (LSP) for code tasks, and ask the user to install one when none is available.

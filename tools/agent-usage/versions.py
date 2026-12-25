@@ -458,15 +458,25 @@ class PluginCommit:
     available: datetime  # first moment this version could have been on this machine
     evidence: str  # "cache folder", "install record" or "commit time"
     shas: dict[str, str | None]  # agent -> content sha (None: no such agent)
+    version: str = ""  # Claude Code's version for this commit: the manifest's, or the commit's 12-digit prefix
+    published: bool = True  # False: a later commit that kept an earlier commit's version string
 
 
 class PluginHistory:
     """Which commit of this plugin a session most likely loaded.
 
     Plugins load at session start from the install cache, one folder per
-    version (``cache/<marketplace>/<plugin>/<commit12>``).  A folder's creation
-    time is when that version arrived; for versions whose folder is gone, the
-    commit time is the earliest it could have arrived.
+    version (``cache/<marketplace>/<plugin>/<version>``).  Claude Code takes
+    the version from ``plugin.json``, then the marketplace entry, and failing
+    both uses the commit's first 12 hex digits, so a versionless plugin gets a
+    new version with every commit.  Once a version is set, installed copies
+    update only when the string changes: the commit that introduced it is the
+    one that was published, unless an install record names the exact commit
+    (``gitCommitSha``).  Later commits that kept the string were never loaded
+    by an update, but a fresh install could have picked one up, so they still
+    count as doubt.  A folder's creation time is when that version arrived;
+    for versions whose folder is gone, the commit time is the earliest it
+    could have arrived.
     """
 
     def __init__(self, commits: list[PluginCommit]):
@@ -476,7 +486,6 @@ class PluginHistory:
     def load(cls, repo: Path, store: ContentStore, plugins_dir: Path = HOME / ".claude" / "plugins",
              marketplace: str = "panda01", plugin: str = "panda01-agents") -> "PluginHistory":
         """Date every published commit of the plugin repository (read-only git)."""
-        commits: list[PluginCommit] = []
         cache_root = plugins_dir / "cache" / marketplace / plugin
         installs = _install_records(plugins_dir / "installed_plugins.json", f"{plugin}@{marketplace}")
         # Installs come from the published branch, so read the upstream of the
@@ -484,29 +493,39 @@ class PluginHistory:
         upstream = git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], repo)
         ref = upstream.strip() if upstream else "HEAD"
         log = git(["log", "--first-parent", "--format=%H%x09%ct", ref], repo) or ""
+        groups: dict[str, list[tuple[str, datetime]]] = {}  # version -> its commits, oldest first
         for line in reversed(log.splitlines()):
             commit, ts = line.split("\t")
-            committed = utc_from_epoch(int(ts))
-            available, evidence = committed, "commit time"
-            folder = cache_root / commit[:12]
-            if folder.is_dir():
-                st = folder.stat()
-                born = getattr(st, "st_birthtime", None) or st.st_mtime
-                available, evidence = max(committed, utc_from_epoch(born)), "cache folder"
-            elif commit[:12] in installs:
-                available, evidence = max(committed, installs[commit[:12]]), "install record"
-            shas = {}
-            for agent in AGENTS:
-                text = git(["show", f"{commit}:agents/{agent}.md"], repo)
-                shas[agent] = store.put(text) if text is not None else None
-            commits.append(PluginCommit(commit, committed, available, evidence, shas))
+            groups.setdefault(plugin_version(repo, commit, plugin), []).append((commit, utc_from_epoch(int(ts))))
+        commits: list[PluginCommit] = []
+        for version, members in groups.items():
+            record = installs.get(version)
+            pinned = {c for c, _ in members if record and c in record.commits}
+            # Without an install record naming the commit, the version reached
+            # users from the commit that introduced it.
+            published = pinned or {members[0][0]}
+            for commit, committed in members:
+                available, evidence = committed, "commit time"
+                folder = cache_root / version
+                if commit in published and folder.is_dir():
+                    st = folder.stat()
+                    born = getattr(st, "st_birthtime", None) or st.st_mtime
+                    available, evidence = max(committed, utc_from_epoch(born)), "cache folder"
+                elif commit in published and record:
+                    available, evidence = max(committed, record.installed), "install record"
+                shas = {}
+                for agent in AGENTS:
+                    text = git(["show", f"{commit}:agents/{agent}.md"], repo)
+                    shas[agent] = store.put(text) if text is not None else None
+                commits.append(PluginCommit(commit, committed, available, evidence, shas,
+                                            version, commit in published))
         return cls(commits)
 
     def attribute(self, agent: str, session_start: datetime, run_start: datetime):
         """Return (sha, commit, confidence, note)."""
         # The run itself proves the loaded version defined this agent.
         defines = [c for c in self.commits if c.shas[agent] is not None]
-        loaded = [c for c in defines if c.available <= session_start]
+        loaded = [c for c in defines if c.published and c.available <= session_start]
         if not loaded:
             # The session predates every version we can date that has this
             # agent, so the dating is off; the earliest such version is the
@@ -518,6 +537,7 @@ class PluginHistory:
                 f"session began before any dated version with {agent}; earliest is {first.commit[:12]}"
         active = max(loaded, key=lambda c: (c.available, c.committed))
         # Newer versions that a /reload-plugins or a missed update could have loaded,
+        # commits that kept a version string (a fresh install could have got one),
         # and, when the active one is only dated by its commit, the one before it.
         plausible = [c for c in defines if active.committed < c.committed <= run_start]
         if active.evidence == "commit time":
@@ -526,23 +546,64 @@ class PluginHistory:
                 plausible.append(max(older, key=lambda c: c.committed))
         differing = {c.shas[agent] for c in plausible} - {active.shas[agent]}
         confidence = "exact" if not differing else "inferred"
-        note = f"plugin {active.commit[:12]} ({active.evidence})"
+        label = active.commit[:12] if active.version == active.commit[:12] else f"{active.version} at {active.commit[:12]}"
+        note = f"plugin {label} ({active.evidence})"
         if differing:
             note += f"; could also be {', '.join(sorted(s or 'none' for s in differing))}"
         return active.shas[agent], active.commit, confidence, note
 
 
-def _install_records(path: Path, key: str) -> dict[str, datetime]:
+def plugin_version(repo: Path, commit: str, plugin: str) -> str:
+    """The version Claude Code computes for the plugin at ``commit``.
+
+    ``plugin.json`` comes first, then the plugin's entry in ``marketplace.json``;
+    with neither, the commit's first 12 hex digits.
+    """
+    manifest = _json_at(repo, commit, ".claude-plugin/plugin.json")
+    if isinstance(manifest, dict) and isinstance(manifest.get("version"), str) and manifest["version"]:
+        return manifest["version"]
+    market = _json_at(repo, commit, ".claude-plugin/marketplace.json")
+    entries = market.get("plugins", []) if isinstance(market, dict) else []
+    for entry in entries if isinstance(entries, list) else []:
+        if isinstance(entry, dict) and entry.get("name") == plugin \
+                and isinstance(entry.get("version"), str) and entry["version"]:
+            return entry["version"]
+    return commit[:12]
+
+
+def _json_at(repo: Path, commit: str, path: str):
+    text = git(["show", f"{commit}:{path}"], repo)
+    if text is None:
+        return None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return None
+
+
+@dataclasses.dataclass
+class InstallRecord:
+    installed: datetime  # earliest install of this version on this machine
+    commits: set[str]  # full commit hashes the installs name (gitCommitSha)
+
+
+def _install_records(path: Path, key: str) -> dict[str, InstallRecord]:
+    """Install records by version.  A versionless install records the commit's
+    12-digit prefix as its version; a pinned one, the manifest's string."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
-    out: dict[str, datetime] = {}
+    out: dict[str, InstallRecord] = {}
     for entry in (data.get("plugins") or data).get(key, []) or []:
-        version = (entry.get("version") or "")[:12]
+        version = entry.get("version") or ""
         when = parse_time(entry.get("installedAt"))
-        if version and when and (version not in out or when < out[version]):
-            out[version] = when
+        if not version or not when:
+            continue
+        record = out.setdefault(version, InstallRecord(when, set()))
+        record.installed = min(record.installed, when)
+        if entry.get("gitCommitSha"):
+            record.commits.add(entry["gitCommitSha"])
     return out
 
 

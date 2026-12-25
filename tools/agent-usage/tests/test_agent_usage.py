@@ -6,6 +6,8 @@ Run from the repository root:  python3 -m unittest discover -s tools/agent-usage
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,7 +20,7 @@ from agent_usage import Pricing, p90  # noqa: E402
 from runs import parse_run  # noqa: E402
 from versions import (  # noqa: E402
     CONFIRM, EXACT, ContentStore, History, Observation, PluginCommit, PluginHistory,
-    Timeline, content_id, scan_transcript,
+    Timeline, content_id, plugin_version, scan_transcript,
 )
 
 T0 = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
@@ -212,6 +214,82 @@ class PluginAttribution(unittest.TestCase):
         sha, _, conf, note = self.history.attribute("simplify", at(250), at(260))
         self.assertEqual((sha, conf), (None, "uncertain"))
         self.assertIn("no published commit", note)
+
+
+class PluginVersions(TempCase):
+    """A plugin repository that moves from versionless commits to a pinned version."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.tmp / "repo"
+        self.plugins = self.tmp / "plugins"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        # minute, plugin.json version (None: no field), planner text
+        self.c1 = self.publish(0, None, "plan v1")
+        self.c2 = self.publish(10, "1.0.0", "plan v2")
+        self.c3 = self.publish(20, "1.0.0", "plan v3")  # changed without a bump
+        self.c4 = self.publish(30, "1.1.0", "plan v4")
+
+    def git(self, *args, minute=0):
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+               "GIT_AUTHOR_DATE": iso(minute), "GIT_COMMITTER_DATE": iso(minute)}
+        done = subprocess.run(["git", "-C", str(self.repo), *args], capture_output=True, text=True,
+                              env=env, check=True)
+        return done.stdout.strip()
+
+    def publish(self, minute, version, planner, market_version=None):
+        manifest = {"name": "panda01-agents", **({"version": version} if version else {})}
+        entry = {"name": "panda01-agents", "source": "./", **({"version": market_version} if market_version else {})}
+        (self.repo / ".claude-plugin").mkdir(exist_ok=True)
+        (self.repo / ".claude-plugin" / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (self.repo / ".claude-plugin" / "marketplace.json").write_text(json.dumps({"plugins": [entry]}), encoding="utf-8")
+        (self.repo / "agents").mkdir(exist_ok=True)
+        (self.repo / "agents" / "planner.md").write_text(planner, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", f"minute {minute}", minute=minute)
+        return self.git("rev-parse", "HEAD")
+
+    def load(self, installs=None):
+        if installs is not None:
+            self.plugins.mkdir(exist_ok=True)
+            (self.plugins / "installed_plugins.json").write_text(
+                json.dumps({"plugins": {"panda01-agents@panda01": installs}}), encoding="utf-8")
+        history = PluginHistory.load(self.repo, self.store, plugins_dir=self.plugins)
+        return {c.commit: c for c in history.commits}, history
+
+    def test_a_pinned_version_is_published_by_the_commit_that_introduced_it(self):
+        commits, history = self.load()
+        self.assertEqual([commits[c].version for c in (self.c1, self.c2, self.c3, self.c4)],
+                         [self.c1[:12], "1.0.0", "1.0.0", "1.1.0"])
+        self.assertEqual([commits[c].published for c in (self.c1, self.c2, self.c3, self.c4)],
+                         [True, True, False, True])
+        # An update stays on 1.0.0 as introduced; the unbumped change is only doubt.
+        sha, commit, conf, note = history.attribute("planner", at(25), at(26))
+        self.assertEqual((sha, commit, conf), (content_id("plan v2"), self.c2, "inferred"))
+        self.assertIn("1.0.0 at", note)
+        self.assertIn(content_id("plan v3"), note)
+
+    def test_an_install_record_names_the_exact_commit_of_a_version(self):
+        commits, history = self.load([{"version": "1.0.0", "installedAt": iso(22), "gitCommitSha": self.c3}])
+        self.assertEqual((commits[self.c2].published, commits[self.c3].published), (False, True))
+        self.assertEqual((commits[self.c3].evidence, commits[self.c3].available), ("install record", at(22)))
+        sha, commit, conf, _ = history.attribute("planner", at(25), at(26))
+        self.assertEqual((sha, commit, conf), (content_id("plan v3"), self.c3, "exact"))
+
+    def test_a_cache_folder_named_by_the_version_dates_it(self):
+        (self.plugins / "cache" / "panda01" / "panda01-agents" / "1.1.0").mkdir(parents=True)
+        commits, _ = self.load()
+        self.assertEqual(commits[self.c4].evidence, "cache folder")
+        self.assertEqual(commits[self.c2].evidence, "commit time")
+
+    def test_plugin_json_comes_before_the_marketplace_entry(self):
+        both = self.publish(40, "2.0.0", "plan v5", market_version="9.9.9")
+        entry_only = self.publish(50, None, "plan v6", market_version="3.0.0")
+        self.assertEqual(plugin_version(self.repo, both, "panda01-agents"), "2.0.0")
+        self.assertEqual(plugin_version(self.repo, entry_only, "panda01-agents"), "3.0.0")
+        self.assertEqual(plugin_version(self.repo, self.c1, "panda01-agents"), self.c1[:12])
 
 
 class Stats(unittest.TestCase):
