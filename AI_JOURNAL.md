@@ -1,5 +1,14 @@
 # AI journal
 
+## 2026-12-26 17:56 EST — commit 6bd714d
+
+**Goal:** the review and `simplify` look only at the change and the code next to it, skipping tests the change did not modify, and code the change touches ends up cleaner than it was. When the verifier finds a failure, it uses the language server to say where in the code to start looking, and sends that back with the findings.
+
+- `simplify`: "Stay on the change" now means the changed lines and the code next to them (callers, callees, the rest of each edited function). Two new rules: leave touched code cleaner, and skip unmodified test files outside test-review mode. New "Touched code" angle and `CLEANUP` label for existing mess inside edited code.
+- `manual-verifier`: for each FAIL or REGRESSION it traces the failing entry point with go to definition and call hierarchy, then reports the file:line to start at (confirmed or likely, LSP or grep) and the call path. Issues Found has a set format for this.
+- `planner` Phase 3: the code review is told the same scope (changed and adjacent code, no unmodified tests). `CLEANUP` suggestions are fixed in the same pass unless they change behavior. Fix briefs carry the verifier's file:line and call path.
+- README rules updated. `plugin.json` 1.1.0 → 1.2.0.
+
 ## 2026-12-26 01:14 EST — commit 1a0ba1e
 
 **Goal:** less is always better. Code comments are one short line where possible, and all text a user sees (plans, questions, reports, UI copy, messages, CLI output) is as short as it can be.

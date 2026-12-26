@@ -114,7 +114,9 @@ These apply in every project:
 - Tests don't check the same behavior twice. Plans search the existing tests before adding one, extend an existing test when it almost covers the case, test shared code once in its own tests instead of through every caller, and don't assert the same thing in both unit and end-to-end tests. When duplicated code is folded into one piece, its duplicated tests are merged too.
 - New and changed test code gets a light `simplify` check for reuse and duplication, including test cases that repeat another test, limited to the lines the change made.
 - Less is better: code comments are one short line, and every text a user sees (plans, reports, UI copy, messages) is as short as it can be.
-- Every check (review, `simplify`, tests, types, lint) runs only on the edits the change is making, never on the whole repo.
+- Every check (review, `simplify`, tests, types, lint) runs only on the edits the change is making and the code next to them, never on the whole repo. The review and `simplify` skip test files the change did not modify.
+- Code the change edits is left cleaner than it was: `simplify` flags existing mess in the functions it edits, and that is fixed with the change.
+- When the manual check fails, the verifier traces the failure with the language server and reports where in the code to start, with the call path, alongside the evidence.
 - Temporary files and plans go in the project's scratch folder, or `claude_tmp/` if it doesn't name one. Add that folder to `.gitignore`.
 - Plans are reviewed in [Plannotator](https://github.com/backnotprop/plannotator) when it's installed, with the summary first. Otherwise the summary is shown in chat with the path to the full plan.
 

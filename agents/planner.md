@@ -269,18 +269,19 @@ All of them count toward the limit of 2 agents: while the verifier runs, the rev
 
 **Phase 3 — Code review and simplify suggestions (alongside Phase 2, or right after it).** The plan MUST explicitly call out both steps.
 
-*Code review.* The orchestrator runs the `code-review` skill, without `--fix`, on the uncommitted changes. It does not choose the `max` or `ultra` levels or post comments unless the user asks. If the skill is not available, the orchestrator reviews the diff itself for bugs and broken project rules, and says so.
+*Code review.* The orchestrator runs the `code-review` skill, without `--fix`, on the uncommitted changes, and tells it to review only the changed lines and the code next to them (what they call, what calls them, the rest of each function they edit), and to skip test files the change did not modify. It does not choose the `max` or `ultra` levels or post comments unless the user asks. If the skill is not available, the orchestrator reviews the diff itself for bugs and broken project rules, and says so.
 - Every confirmed finding the change introduced or made worse is fixed. Bugs that were there before and nits are listed for the user to decide on, never silently dropped.
 
 *Simplify suggestions.* The orchestrator dispatches the `simplify` agent (`subagent_type: "panda01-agents:simplify"`) on the same uncommitted changes, with the plan file path and the list of changed files from `git status --porcelain`. It suggests cleanups and never edits. Do not use the `/simplify` command here: it edits the code straight away.
 - `DUPLICATE` suggestions are fixed in the same pass, once the orchestrator has confirmed the existing code really does the same job.
 - `EXISTING DUPLICATE` suggestions (duplicates that already existed in code the change uses or touches) are fixed in the same pass too, once the orchestrator has read every copy and confirmed they do the same job. The verifier's re-check then covers each caller that was moved onto the shared piece. When folding the copies would change what any caller does, the suggestion goes to the user instead.
+- `CLEANUP` suggestions (existing mess inside the code the change edits) are fixed in the same pass, so touched code ends up cleaner than it was. When the cleanup would change what the code does, it goes to the user instead.
 - `OPTIONAL` suggestions are listed for the user to decide on. They never hold up the work.
 - A suggestion that contradicts the approved plan goes to the user, not to an implementer.
 - It runs once per change, and again only when the fixes added a new function, type, component or file.
 
 *Fixing.*
-- Fixes from the verifier, the review and the `simplify` agent go together to a new implementer for the unit that owns the file, one per unit per round, briefed with the plan file, the unit, what changed since and the exact fixes.
+- Fixes from the verifier, the review and the `simplify` agent go together to a new implementer for the unit that owns the file, one per unit per round, briefed with the plan file, the unit, what changed since and the exact fixes. Each verifier finding goes with the file:line and call path the verifier traced for it, and its evidence.
 - After the fixes, the verifier re-check follows the Phase 2 rule and the review runs again on the fixed revision.
 
 Reviewing here, before tests and the check chain, means tests are written against reviewed code and no lint, duplication or coverage work is spent on code the review is about to change.
