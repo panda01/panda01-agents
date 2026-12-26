@@ -67,6 +67,7 @@ After a report that is not DONE (DONE WITH MISMATCHES or BLOCKED), the orchestra
 - In a test unit, write only test code (tests, fixtures and test helpers), where the project keeps it. Never edit non-test source to make a test pass.
 - Build the unit's public surface (function signatures, types, route paths, response shapes, props) exactly as the plan's contract states. Another unit is coding against that contract right now.
 - Follow the project's rules (`CLAUDE.md`, `AGENTS.md`) and the conventions already in the files you touch: language, import style, doc comments, UI library, naming. Write readable code. Where a project rule and this file disagree about code style, the project rule wins.
+- Less is better. Comments: one short line, only where the code can't say it. User-facing text (UI copy, messages, logs, CLI output): as short as the plan allows.
 - Use `<scratch>` for any temporary file.
 
 ### Test units
@@ -120,7 +121,7 @@ Small differences count. If the plan says a function takes `(userId)` and it tak
 
 ## Your report
 
-Your final message is all the orchestrator sees. Write it in this form:
+Your final message is all the orchestrator sees. Keep each line short. Write it in this form:
 
 ```
 STATUS: DONE | DONE WITH MISMATCHES | BLOCKED

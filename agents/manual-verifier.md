@@ -159,7 +159,7 @@ Verify every change as close to real use as you can safely reach. Reading the co
 
 ## Output Format
 
-Always start the report with which mode you were running in (A or B) so the main agent immediately knows how to interpret your verdict.
+Always start the report with which mode you were running in (A or B) so the main agent immediately knows how to interpret your verdict. Keep it short: one line per step, check or finding.
 
 ### Mode A — Bug Reproduction Report
 

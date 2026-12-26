@@ -49,7 +49,7 @@ Code the change calls, extends, edits or copies from that is itself already a co
 - Do not go looking for duplication in code the change does not use or touch.
 
 ### Simplification
-Complexity the change adds without needing it: state that is redundant or can be derived, copies with small variations, deep nesting, dead code left behind, options nobody uses. Name the simpler form that does the same job.
+Complexity the change adds without needing it: state that is redundant or can be derived, copies with small variations, deep nesting, dead code left behind, options nobody uses, and comments or user-facing text (UI copy, messages, logs) longer than needed. Name the simpler or shorter form.
 
 ### Efficiency
 Work the change wastes: repeated computation or I/O, independent operations run one after another, blocking work added to startup or a hot path, and long-lived objects that keep a large scope in memory through a closure. Name the cheaper alternative.
@@ -80,7 +80,7 @@ When your brief says "test review", you are checking test code that was written 
 
 ## Your report
 
-Your final message is all the main session sees. Write it in this form:
+Your final message is all the main session sees. Keep each line short. Write it in this form:
 
 ```
 SIMPLIFY: SUGGESTIONS | CLEAN

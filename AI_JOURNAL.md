@@ -1,5 +1,23 @@
 # AI journal
 
+## 2026-12-26 01:14 EST — commit 1a0ba1e
+
+**Goal:** less is always better. Code comments are one short line where possible, and all text a user sees (plans, questions, reports, UI copy, messages, CLI output) is as short as it can be.
+
+- `planner`: rule 10 (short user-facing text; plan comments, UI copy and messages short), one-line doc comments in Section 3 and its example, short wireframe copy, new self-check.
+- `implementer`: one-line comments, short user-facing text, short report lines.
+- `simplify`: Simplification flags comments and user-facing text longer than needed; short report lines.
+- `manual-verifier`: one line per step, check or finding.
+- README rule added. `plugin.json` 1.0.1 → 1.1.0 (new behavior).
+
+## 2026-12-25 18:33 EST — commit 1a0ba1e
+
+**Goal:** stop the planner from asking the user where similar code might live and which other components share the feature. The planner still searches for existing code (by name and by value), records it in the Reuse Inventory and builds on it, but it no longer pauses to ask the user about places its search missed.
+
+- `planner`: removed "Reuse Before You Write" step 6 (the reuse question and its example) and every reference to it: the hard rule 7 wording, "Ask the user only what research cannot answer", the list of question kinds in "Ask Questions As They Come Up", the free-text question example, the Reuse Inventory's "places the user named" item, and the matching self-check.
+- README rule updated to match.
+- `.claude-plugin/plugin.json`: version 1.0.0 → 1.0.1, since a plugin file changed (required by the CI version check).
+
 ## 2026-12-25 17:13 EST — commit 94beb5e
 
 **Goal:** give this repository CI that catches a broken plugin before projects install it: strict plugin validation, a version bump on every plugin change, the Python tests and local Markdown links, on every push to any branch. Strict validation required a plugin version and moving the repo's CLAUDE.md out of the plugin root. Adding a version changes how installs update, so the CI also makes sure no plugin change ships without a bump, and the token-usage tool learned to read version-named installs.
