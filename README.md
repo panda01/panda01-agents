@@ -33,9 +33,7 @@ flowchart LR
   testreview --> checks["Checks on the changed files: tests, types, lint"]
 ```
 
-The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It runs alongside the verifier, or right after it when running both would go over that limit. The `simplify` agent runs as soon as there's room. Duplicates it finds, new ones and old ones in code the change builds on, are fixed along with any bugs, and its other suggestions are listed for you to decide on.
-
-When tests are written, `simplify` checks them too, looking only for reuse and duplication. There is no code review of the tests; running them is the check. Every check, before and after the tests, covers only the edits the change is making, never the rest of the repo.
+The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It runs alongside the verifier, or right after it when running both would go over that limit. The `simplify` agent runs as soon as there's room. Duplicates it finds (new ones and old ones in code the change builds on) and cleanups inside code the change edits are fixed along with any bugs; optional suggestions are listed for you to decide on.
 
 ## Add to a project
 
@@ -106,13 +104,14 @@ These apply in every project:
 - At most 2 agents run at once.
 - The implementer never runs git commands that change anything, so its work is left uncommitted for you to review.
 - Every plan is two linked files: a short summary you review, and the full plan the agents build from. Approving the summary approves both.
+- Each implementer reads only its own unit's section of the full plan, plus the shared contracts and anything its unit names, by line range. Nothing is copied, so nothing drifts.
 - Plans come with the research already done and its sources listed. The only open questions are ones you have to decide.
 - The planner asks each question in chat (AskUserQuestion) as soon as it comes up, during research or while writing the plan, instead of saving questions for the end. It pauses, gets the answer, and carries on, so the finished plan has no open questions.
-- For tasks that involve code, the planner, implementer and manual-verifier use a language server (the `LSP` tool) for definitions, references and callers. If none is installed for the project's language, it asks you to install one (for example `/plugin install typescript-lsp@claude-plugins-official`) before planning, or to go ahead with text search only.
+- For tasks that involve code, the planner, implementer and manual-verifier use a language server (the `LSP` tool) for definitions, references and callers. If none is installed for the project's language, the planner asks you to install one (for example `/plugin install typescript-lsp@claude-plugins-official`) before planning, or to go ahead with text search only.
 - The goal is no new duplicate code. Plans reuse or extend existing code before adding new code, search by name and by value (the same strings, numbers, keys and paths), and show what was searched. Duplicates that already exist in code the change builds on are folded into one.
 - Tests are written only after the change has passed both the manual check and the code review.
 - Tests don't check the same behavior twice. Plans search the existing tests before adding one, extend an existing test when it almost covers the case, test shared code once in its own tests instead of through every caller, and don't assert the same thing in both unit and end-to-end tests. When duplicated code is folded into one piece, its duplicated tests are merged too.
-- New and changed test code gets a light `simplify` check for reuse and duplication, including test cases that repeat another test, limited to the lines the change made.
+- New and changed test code gets a light `simplify` check for reuse and duplication, including test cases that repeat another test, limited to the lines the change made. There is no code review of the tests; running them is the check.
 - Less is better: code comments are one short line, and every text a user sees (plans, reports, UI copy, messages) is as short as it can be.
 - Every check (review, `simplify`, tests, types, lint) runs only on the edits the change is making and the code next to them, never on the whole repo. The review and `simplify` skip test files the change did not modify.
 - Code the change edits is left cleaner than it was: `simplify` flags existing mess in the functions it edits, and that is fixed with the change.

@@ -1,5 +1,45 @@
 # AI journal
 
+## 2026-12-26 23:10 EST — commit 5044f5c
+
+**Goal:** apply a simplify review of the whole files read together (not just the diff), so the agents stop contradicting each other and each rule lives in one place. Phase 0 reproduction now runs before planning.
+
+- `planner`: Phase 0 runs before the planner. The orchestrator starts the manual-verifier in Mode A and briefs the planner with its report; the plan cites it. With no report for a bug, the planner returns a blocker. Description and self-check updated to match.
+- `planner` contradictions fixed: "Approved with Notes" notes are recorded in both files, not "carried as guidance". The prelude always goes to an implementer (dropped "or inline"). The dispatch and lint rule is stated once, in Phase 1 (dropped the stale "Sonnet at medium effort"). The Section 3 example now has its missing `Reuse checked:` and Doc comments lines.
+- `planner` duplicates folded: fix routing stated once in Phase 1, with Phases 3, 4 and 5 pointing to it. The Phase 4 start condition and test-unit rules are no longer restated. Verifier re-check rules point to the manual-verifier's description. The three simplify-label bullets became one. Removed the Phase 5 scope repeat, the third copy of the e2e question rule, the "Your Workflow" list, the multi-surface and visible-behavior request rules (fixture search moved into the Phase 2 handoff), and "When to Escalate" (its kinds merged into the question list). "Other callers" now says to list them under Check with LSP when the LSP found them.
+- `implementer`: the test-unit start condition says "Phase 4, once Phases 2 and 3 are clean" (it had left out simplify). The follow-up bullet no longer re-lists rules.
+- README: cleanups are fixed with the change; only the planner asks you to install a language server; the test-check paragraph folded into the working-rules list.
+
+## 2026-12-26 22:37 EST — commit 5044f5c
+
+**Goal:** apply the third simplify review: the implementer's description is the only place the briefing rule lives, and the plan states test units and wireframe references once.
+
+- `implementer`: the follow-up rule now says a resolved mismatch after a revision carries the sections' new line ranges; dropped the repeated "freshly found line ranges".
+- `planner`: Phase 1 points to the implementer's description for follow-ups. Phase 4's test option points to Section 3's test units instead of listing files and assertions again. The wireframe rule says units list it as `wireframe-<screen>`. A blank line fixes the Section 3 list rendering as one flat list.
+
+## 2026-12-26 22:34 EST — commit 5044f5c
+
+**Goal:** apply the second simplify review so the brief-marker design is stated once and its examples match its rules, so the orchestrator always greps for the right marker.
+
+- `implementer`: unit markers written as `brief:unit-a`, `brief:unit-prelude`, … instead of `brief:unit-<id>`, which read as `brief:unit-unit-a`.
+- `planner`: **Also read** lists brief ids, not headings. The wireframe rule points to Section 3's marker rule instead of restating it (only wireframes a unit lists are wrapped). The shared-contracts example adds `--subtitle-bg` and drops the builder/user notes that Depends on/Exposes already give. The 3a example no longer repeats Unit A's stub permission. Removed the redundant bold-labels bullet and Phase 1's "found fresh at each dispatch".
+
+## 2026-12-26 22:31 EST — commit 5044f5c
+
+**Goal:** apply the simplify review of the "implementer reads only its sections" change. Each rule is stated once, and section ranges are found reliably even when the plan contains `##` lines inside code fences.
+
+- `planner`: each briefable section (shared, each unit, each wireframe a unit names) sits between `<!-- brief:<id> -->` and `<!-- /brief:<id> -->` lines, found with `grep -nE '<!-- /?brief:'`, replacing `grep -n '^##'`. The test-unit details moved from 3a into Section 3's unit list. The Section 3 example now shows the same subtitle split as 3a, with real shared contracts, bold labels and markers. Phase 1 and the three fix-brief lines point to the implementer's description instead of repeating the briefing rule. Two redundant "Section 3 vs 3a" notes removed.
+- `implementer`: the description holds the only full briefing rule (markers, fresh ranges per brief). Reads and checks ranges by marker. Code units are no longer called "a unit from Section 3a".
+
+## 2026-12-26 22:27 EST — commit 5044f5c
+
+**Goal:** an implementer gets only the part of the plan its unit needs, not the whole plan. It reads its own sections of the full plan by line range instead of a copy, so there is less context and nothing can drift.
+
+- `planner`: Section 3 is now grouped by unit: `### Shared contracts and decisions` (language server, contracts more than one unit uses, shared decisions), then one self-contained `### Unit <id> — <name>` section per unit (kind, part, files, owns, depends on, exposes, decisions, LSP symbols, **Also read**, checklist, test assertions). 3a keeps only the split, waves, why it is safe and the flowchart. Wireframes get `#### Wireframe: <screen>` headings so units can name them.
+- Phase 1 and every fix brief (Phases 3, 4 and 5) name the plan file, the unit and its line ranges, found fresh with `grep -n '^##'` at each dispatch. A resolved mismatch after a revision sends the new ranges.
+- `implementer`: reads only the given ranges, never the rest of the plan. Anything missing from them is a mismatch. Description tells the orchestrator how to brief it.
+- README rule added. `plugin.json` 1.2.0 → 1.3.0 (new behavior).
+
 ## 2026-12-26 17:56 EST — commit 6bd714d
 
 **Goal:** the review and `simplify` look only at the change and the code next to it, skipping tests the change did not modify, and code the change touches ends up cleaner than it was. When the verifier finds a failure, it uses the language server to say where in the code to start looking, and sends that back with the findings.
