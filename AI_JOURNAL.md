@@ -1,5 +1,15 @@
 # AI journal
 
+## 2026-12-27 14:20 EST — commit e801701
+
+**Goal:** see what a plan costs end to end, so each planner version can be judged by the planner's own spend plus the implementer, simplify and manual-verifier runs that carried out its plans, not by its own spend alone.
+
+- New `plans` command in `tools/agent-usage/agent_usage.py`: per planner version, the number of plans, median and p90 cost per plan, and the median runs and cost of each downstream agent per plan. `--list` gives one line per plan, and `--json` gives every run with its link and the reason for it. `--since` and `--project` filter plans, not runs, so linking still sees every run.
+- New `tools/agent-usage/plans.py`: a plan is its plan files' key within a project. Planner runs join the plan they produced, so revision planners count too, even from another session. Other runs link `exact` by the plan file named in their brief. They link `inferred` (the latest plan begun before them, in the same project) when the brief names several plans or none. Runs with no plan, and planner runs that wrote no plan file, are counted separately.
+- `runs.py`: each run records the plan keys in its brief and the plan it produced: its `PLAN FILE:` hand-off, else its Write or Edit of a plan file, else a plan path in its Bash commands, because planners also edit plans with `mv`, `sed` and scripts. The summary, `-details`, `-detailed` and `-summary` files share one key.
+- Tests for plan keys, the brief, the priority of what a planner produced, exact, cross-session and inferred links, the project boundary, and revision planners. README documents the command and the linking rules.
+- On current data, 490 downstream runs link exactly and 316 are inferred. The 108 unlinked runs are mostly Phase 0 verifier runs that start before any plan.
+
 ## 2026-12-27 13:02 EST — commit 5fb5d00
 
 **Goal:** agents get only what is directed at them and specific to their job. The user's messages and the chat's questions and answers are no longer passed to them as background.

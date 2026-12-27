@@ -3,7 +3,9 @@
 Claude Code stores each subagent run as
 ``<projects>/<project>/<session>/subagents/agent-<id>.jsonl`` with a sibling
 ``agent-<id>.meta.json`` that names the agent type.  This module reads those
-files (never writes them) and sums the token usage of each run.
+files (never writes them) and sums the token usage of each run.  It also
+notes which plan files a run's brief names and which ones it wrote, so planner
+runs can be linked to the runs that carried out their plans (see plans.py).
 """
 
 from __future__ import annotations
@@ -11,12 +13,26 @@ from __future__ import annotations
 import collections
 import dataclasses
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Iterator
 
 AGENTS = ("planner", "implementer", "manual-verifier", "simplify")
 PLUGIN_NAME = "panda01-agents"
+
+# A plan is the pair of files the planner writes under ``<scratch>/plans/``:
+# ``<date>-<slug>.md`` (the summary) and ``<date>-<slug>-details.md`` (the full
+# plan; older planners wrote ``-detailed`` and ``-summary``).  Both map to the
+# key ``<date>-<slug>``.
+PLAN_PATH = re.compile(r"plans/([\w.-]+?)(?:-(?:details|detailed|summary))?\.md(?![\w.-])")
+PLAN_HANDOFF = re.compile(r"PLAN FILE:\W*([^\s`*]+)")
+WRITE_TOOLS = ("Write", "Edit", "MultiEdit")
+
+
+def plan_keys(text: str) -> list[str]:
+    """Plan keys of the plan file paths in a text, in order, without repeats."""
+    return list(dict.fromkeys(PLAN_PATH.findall(text)))
 
 USAGE_FIELDS = (
     "input_tokens",
@@ -62,6 +78,12 @@ class Run:
     tool_calls: int
     usage: dict[str, int]
     model: str | None
+    # Plan keys named in the brief (the run's first prompt), and the plan the
+    # run produced: its last ``PLAN FILE:`` hand-off, else the last plan file it
+    # wrote with Write or Edit, else the last plan file a Bash command of it
+    # named (planners also edit plans with mv, sed and scripts).
+    brief_plans: tuple[str, ...] = ()
+    wrote_plan: str | None = None
     # Filled in by attribution.
     version: str | None = None
     version_path: str | None = None
@@ -147,7 +169,10 @@ def parse_run(meta_path: Path) -> Run | None:
     order: list[str] = []
     tool_ids: set[str] = set()
     times: list[datetime] = []
-    cwd = branch = session_id = None
+    cwd = branch = session_id = brief = None
+    handed_off: list[str] = []
+    written: list[str] = []
+    shell: list[str] = []
     for record in read_jsonl(transcript):
         ts = parse_time(record.get("timestamp"))
         if ts:
@@ -156,11 +181,23 @@ def parse_run(meta_path: Path) -> Run | None:
         branch = branch or record.get("gitBranch")
         session_id = session_id or record.get("sessionId")
         msg = record.get("message")
+        if brief is None and record.get("type") == "user" and isinstance(msg, dict):
+            brief = prompt_text(msg.get("content"))
         if record.get("type") != "assistant" or not isinstance(msg, dict):
             continue
         for block in msg.get("content") or []:
-            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("id"):
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and block.get("id"):
                 tool_ids.add(block["id"])
+                tool_input = block.get("input") if isinstance(block.get("input"), dict) else {}
+                if block.get("name") in WRITE_TOOLS:
+                    written += plan_keys(str(tool_input.get("file_path") or ""))
+                elif block.get("name") == "Bash":
+                    shell += plan_keys(str(tool_input.get("command") or ""))
+            elif block.get("type") == "text":
+                for path in PLAN_HANDOFF.findall(block.get("text") or ""):
+                    handed_off += plan_keys(path)
         mid, raw = msg.get("id"), msg.get("usage")
         if not mid or not isinstance(raw, dict):
             continue
@@ -194,7 +231,19 @@ def parse_run(meta_path: Path) -> Run | None:
         tool_calls=len(tool_ids),
         usage=total,
         model=models.most_common(1)[0][0] if models else meta.get("model"),
+        brief_plans=tuple(plan_keys(brief or "")),
+        wrote_plan=(handed_off or written or shell or [None])[-1],
     )
+
+
+def prompt_text(content) -> str | None:
+    """The typed text of a user message, or None for a tool result."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        texts = [b.get("text") or "" for b in content if isinstance(b, dict) and b.get("type") == "text"]
+        return "\n".join(texts) if texts else None
+    return None
 
 
 def find_runs(projects_dir: Path) -> Iterable[Run]:

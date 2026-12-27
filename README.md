@@ -164,6 +164,8 @@ python3 tools/agent-usage/agent_usage.py report                    # every agent
 python3 tools/agent-usage/agent_usage.py report --agent planner --since 2026-12-01 --project forge
 python3 tools/agent-usage/agent_usage.py report --json             # or --csv
 python3 tools/agent-usage/agent_usage.py runs --agent simplify     # one line per run
+python3 tools/agent-usage/agent_usage.py plans                     # what a plan costs end to end, per planner version
+python3 tools/agent-usage/agent_usage.py plans --list --since 2026-12-27   # one line per plan, or --json
 python3 tools/agent-usage/agent_usage.py versions                  # each version, when it was first seen and where
 python3 tools/agent-usage/agent_usage.py diff <version> <version>  # what changed between two versions (prefixes work)
 ```
@@ -184,6 +186,13 @@ Each run also gets a **confidence**:
 | `uncertain` | The file changed with no record of when (an edit outside Claude, or a commit of work edited earlier), or no definition file could be found. The run is credited to the content seen before the change; the note names the other candidate. |
 
 `report` shows the mix as e/i/u, and `runs --json` gives the reason for each run.
+
+**How runs are linked to a plan.** `plans` groups each plan with the planner runs that wrote it and the implementer, simplify and manual-verifier runs that carried it out, and sums what they spent. A plan is its files under `<scratch>/plans/`: the summary and the full plan (`-details.md`, or the older `-detailed.md` and `-summary.md`) share one key, within one project.
+
+- **A planner run** belongs to the plan it produced: the last `PLAN FILE:` it handed back, else the last plan file it wrote with Write or Edit, else the last plan file one of its Bash commands named. A revision planner edits the plan it revises, so it joins that plan, even from another session. A plan is credited to the version of the first planner that wrote it.
+- **Other runs** are `exact` when their brief (first prompt) names one plan that a planner wrote. They are `inferred` when the brief names several such plans, or none: then the latest plan of the same project begun before the run is taken, from the named plans or else from the run's session. A run with no such plan is left out and counted below the table, as are planner runs that wrote no plan file (stopped, or paused for questions and never resumed).
+
+`--since` and `--project` pick plans by when and where they began; every run is used for linking, so a plan keeps the runs that came after the cut-off.
 
 Limits: a session that ran the plugin from a local folder (`claude --plugin-dir`) is credited to the installed commit, not to the uncommitted files. Agent files in subfolders of `.claude/agents` are matched by file name only. Rebuilt versions and a scan index are cached in `~/.cache/panda01-agents/`, so later runs take a few seconds. Delete that folder to rebuild from scratch.
 

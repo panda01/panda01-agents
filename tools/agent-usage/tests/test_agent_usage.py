@@ -17,7 +17,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from agent_usage import Pricing, p90  # noqa: E402
-from runs import parse_run  # noqa: E402
+from plans import link_plans  # noqa: E402
+from runs import USAGE_FIELDS, Run, parse_run, plan_keys  # noqa: E402
 from versions import (  # noqa: E402
     CONFIRM, EXACT, ContentStore, History, Observation, PluginCommit, PluginHistory,
     Timeline, content_id, plugin_version, scan_transcript,
@@ -97,6 +98,106 @@ class RunParsing(TempCase):
         ])
         cost = Pricing().cost(run)
         self.assertAlmostEqual(cost, 1.0 * 0.50 + 0.05 * 0.10)
+
+
+class PlanFiles(TempCase):
+    make_run = RunParsing.make_run
+
+    def brief(self, text: str) -> dict:
+        return {"type": "user", "timestamp": iso(0), "sessionId": "s1", "cwd": "/work/app",
+                "message": {"role": "user", "content": text}}
+
+    def tool(self, mid: str, minute: int, name: str, tool_input: dict) -> dict:
+        return assistant(mid, minute, {"output_tokens": 1}, [{"type": "tool_use", "id": mid, "name": name,
+                                                              "input": tool_input}])
+
+    def test_summary_and_full_plan_share_a_key(self):
+        self.assertEqual(plan_keys("claude_tmp/plans/2026-12-01-a.md and `/w/claude_tmp/plans/2026-12-01-a-details.md`"
+                                   " plus plans/2026-11-01-b-detailed.md, plans/2026-11-01-b-summary.md, "
+                                   "plans/2026-12-01-a-wireframe.html"),
+                         ["2026-12-01-a", "2026-11-01-b"])
+
+    def test_brief_names_the_plans_of_the_first_prompt_only(self):
+        run = self.make_run([
+            self.brief("Implement unit A of claude_tmp/plans/2026-12-01-a-details.md, lines 10-40."),
+            self.tool("m1", 1, "Bash", {"command": "cat claude_tmp/plans/2026-11-01-old-details.md"}),
+            {"type": "user", "timestamp": iso(2), "message": {"role": "user", "content": "see plans/2026-12-02-z.md"}},
+        ])
+        self.assertEqual(run.brief_plans, ("2026-12-01-a",))
+
+    def test_hand_off_wins_over_writes_and_writes_over_bash(self):
+        write = self.tool("m1", 1, "Write", {"file_path": "/w/claude_tmp/plans/2026-12-01-new-details.md"})
+        bash = self.tool("m2", 2, "Bash", {"command": "sed -n 1,5p claude_tmp/plans/2026-11-01-old-details.md"})
+        handoff = assistant("m3", 3, {"output_tokens": 1}, [{"type": "text", "text":
+                            "SUMMARY FILE: claude_tmp/plans/2026-12-01-new.md\n**PLAN FILE:** "
+                            "`claude_tmp/plans/2026-12-01-new-details.md`"}])
+        self.assertEqual(self.make_run([write, bash], "panda01-agents:planner").wrote_plan, "2026-12-01-new")
+        self.assertEqual(self.make_run([bash, handoff], "panda01-agents:planner").wrote_plan, "2026-12-01-new")
+        self.assertEqual(self.make_run([bash], "panda01-agents:planner").wrote_plan, "2026-11-01-old")
+
+
+def fake_run(agent_id: str, agent: str, minute: int, session: str = "s1", brief=(), wrote=None,
+             version="v1", cwd="/work/app") -> Run:
+    return Run(
+        agent_id=agent_id, agent_type=f"panda01-agents:{agent}", agent=agent, scope="plugin", session_id=session,
+        transcript=Path(f"/p/{session}/subagents/agent-{agent_id}.jsonl"), session_transcript=Path(f"/p/{session}.jsonl"),
+        cwd=cwd, git_branch="main", start=at(minute), end=at(minute + 1), messages=[], tool_calls=0,
+        usage={k: 0 for k in USAGE_FIELDS}, model="claude-sonnet-5-6", version=version,
+        brief_plans=tuple(brief), wrote_plan=wrote,
+    )
+
+
+class PlanLinking(unittest.TestCase):
+    def link(self, runs):
+        return link_plans(runs, lambda cwd: Path(cwd).name if cwd else "unknown")
+
+    def test_runs_are_linked_by_the_plan_their_brief_names_even_in_another_session(self):
+        linked = self.link([
+            fake_run("p1", "planner", 0, wrote="a"),
+            fake_run("p2", "planner", 5, wrote="b"),
+            fake_run("i1", "implementer", 10, brief=["a"]),
+            fake_run("i2", "implementer", 11, session="s2", brief=["a"]),
+            fake_run("v1", "manual-verifier", 12, brief=["b"]),
+        ])
+        a, b = linked.plans
+        self.assertEqual([(l.run.agent_id, l.confidence) for l in a.links], [("i1", "exact"), ("i2", "exact")])
+        self.assertEqual([l.run.agent_id for l in b.links], ["v1"])
+        self.assertEqual(linked.unlinked, [])
+
+    def test_the_same_plan_name_in_another_project_is_another_plan(self):
+        linked = self.link([
+            fake_run("p1", "planner", 0, wrote="a", cwd="/work/app"),
+            fake_run("i1", "implementer", 10, brief=["a"], cwd="/work/other"),
+        ])
+        self.assertEqual(linked.plans[0].links, [])
+        self.assertEqual([r.agent_id for r in linked.unlinked], ["i1"])
+
+    def test_without_a_named_plan_the_latest_plan_of_the_session_before_the_run_is_inferred(self):
+        linked = self.link([
+            fake_run("v0", "manual-verifier", 0),  # Phase 0: before any plan
+            fake_run("p1", "planner", 1, wrote="a"),
+            fake_run("p2", "planner", 5, wrote="b"),
+            fake_run("i1", "implementer", 3),
+            fake_run("i2", "implementer", 8, brief=["a", "b"]),
+            fake_run("s1", "simplify", 9, brief=["gone"]),
+            fake_run("x1", "implementer", 9, session="s9"),
+        ])
+        a, b = linked.plans
+        self.assertEqual([(l.run.agent_id, l.confidence) for l in a.links], [("i1", "inferred")])
+        self.assertEqual([(l.run.agent_id, l.confidence) for l in b.links], [("i2", "inferred"), ("s1", "inferred")])
+        self.assertEqual([r.agent_id for r in linked.unlinked], ["v0", "x1"])
+
+    def test_a_revision_planner_joins_the_plan_and_the_first_planner_sets_the_version(self):
+        linked = self.link([
+            fake_run("p2", "planner", 30, session="s2", wrote="a", version="v2"),
+            fake_run("p1", "planner", 0, wrote="a", version="v1"),
+            fake_run("p3", "planner", 40),
+        ])
+        (plan,) = linked.plans
+        self.assertEqual([r.agent_id for r in plan.planner_runs], ["p1", "p2"])
+        self.assertEqual(plan.version, "v1")
+        self.assertEqual(len(plan.sessions), 2)
+        self.assertEqual([r.agent_id for r in linked.planless], ["p3"])
 
 
 class TranscriptScan(TempCase):

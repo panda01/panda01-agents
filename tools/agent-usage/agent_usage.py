@@ -5,6 +5,7 @@ Reads Claude Code transcripts on this machine and never changes them.
 
     python3 tools/agent-usage/agent_usage.py report [--agent planner] [--since 2026-12-01]
     python3 tools/agent-usage/agent_usage.py runs --agent simplify
+    python3 tools/agent-usage/agent_usage.py plans [--list] [--since 2026-12-23]
     python3 tools/agent-usage/agent_usage.py versions
     python3 tools/agent-usage/agent_usage.py diff <version> <version>
 
@@ -31,6 +32,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+from plans import PLANNER, Plan, link_plans  # noqa: E402
 from runs import AGENTS, USAGE_FIELDS, Run, find_runs, session_start  # noqa: E402
 from versions import ContentStore, History, PluginHistory, main_repo_for  # noqa: E402
 
@@ -82,7 +84,7 @@ class Pricing:
 # --------------------------------------------------------------------------- collection
 
 
-def collect(args) -> tuple[list[Run], History, PluginHistory]:
+def collect(args, apply_filters: bool = True) -> tuple[list[Run], History, PluginHistory]:
     store = ContentStore()
     projects = Path(args.claude_dir) / "projects"
     history = History(projects, Path(args.claude_dir) / "file-history", store,
@@ -97,7 +99,7 @@ def collect(args) -> tuple[list[Run], History, PluginHistory]:
             sha, path, conf, note = history.attribute(run.agent, run.cwd, run.git_branch, run.start)
             run.version, run.version_path = sha, path
         run.confidence, run.attribution_note = conf, note
-    return filter_runs(runs, args), history, plugin
+    return (filter_runs(runs, args) if apply_filters else runs), history, plugin
 
 
 _project_cache: dict[str, str] = {}
@@ -257,6 +259,126 @@ def cmd_runs(args) -> None:
     print_table(headers, table)
 
 
+DOWNSTREAM = tuple(a for a in AGENTS if a != PLANNER)
+
+
+def plan_row(plan: Plan, pricing: Pricing) -> dict:
+    """One plan and everything its runs spent."""
+    row = {
+        "project": plan.project, "plan": plan.key, "version": plan.version,
+        "start": plan.start.isoformat(timespec="minutes"), "sessions": len(plan.sessions),
+        "exact_links": sum(link.confidence == "exact" for link in plan.links),
+        "inferred_links": sum(link.confidence == "inferred" for link in plan.links),
+    }
+    total_cost = total_tokens = 0
+    for agent in AGENTS:
+        rs = plan.runs_of(agent)
+        cost = sum(c for c in (pricing.cost(r) for r in rs) if c is not None)
+        tokens = sum(r.total_tokens for r in rs)
+        row[agent] = {"runs": len(rs), "cost_usd": cost, "total_tokens": tokens}
+        total_cost += cost
+        total_tokens += tokens
+    row["cost_usd"], row["total_tokens"] = total_cost, total_tokens
+    return row
+
+
+def summarise_plans(rows: list[dict]) -> list[dict]:
+    groups: dict[str, list[dict]] = collections.defaultdict(list)
+    for row in rows:
+        groups[row["version"]].append(row)
+    out = []
+    for version, rs in groups.items():
+        summary = {
+            "version": version,
+            "first_plan": min(r["start"] for r in rs),
+            "plans": len(rs),
+            "exact_links": sum(r["exact_links"] for r in rs),
+            "inferred_links": sum(r["inferred_links"] for r in rs),
+            "median_plan_cost_usd": median([r["cost_usd"] for r in rs]),
+            "p90_plan_cost_usd": p90([r["cost_usd"] for r in rs]),
+            "median_plan_tokens": median([r["total_tokens"] for r in rs]),
+            "total_cost_usd": sum(r["cost_usd"] for r in rs),
+        }
+        for agent in AGENTS:
+            summary[f"median_{agent}_runs"] = median([r[agent]["runs"] for r in rs])
+            summary[f"median_{agent}_cost_usd"] = median([r[agent]["cost_usd"] for r in rs])
+        out.append(summary)
+    return sorted(out, key=lambda r: r["first_plan"])
+
+
+def cmd_plans(args) -> None:
+    runs, _, _ = collect(args, apply_filters=False)  # link on every run, then filter plans
+    pricing = Pricing()
+    linked = link_plans(runs, project_of)
+    since = None
+    if args.since:
+        since = datetime.fromisoformat(args.since)
+        since = since if since.tzinfo else since.replace(tzinfo=timezone.utc)
+
+    def keep(start: datetime, project: str) -> bool:
+        return ((since is None or start >= since)
+                and (not args.project or args.project.lower() in project.lower()))
+
+    plans = [p for p in linked.plans if keep(p.start, p.project)]
+    unlinked = [r for r in linked.unlinked if keep(r.start, project_of(r.cwd))]
+    planless = [r for r in linked.planless if keep(r.start, project_of(r.cwd))]
+    rows = [plan_row(p, pricing) for p in plans]
+
+    def spent(rs: list[Run]) -> float:
+        return sum(c for c in (pricing.cost(r) for r in rs) if c is not None)
+
+    if args.json:
+        for row, plan in zip(rows, plans):
+            row["runs"] = (
+                [{"agent_id": r.agent_id, "agent": r.agent, "version": r.version, "start": r.start.isoformat(),
+                  "link": "planner", "note": "wrote the plan", "cost_usd": pricing.cost(r)} for r in plan.planner_runs]
+                + [{"agent_id": link.run.agent_id, "agent": link.run.agent, "version": link.run.version,
+                    "start": link.run.start.isoformat(), "link": link.confidence, "note": link.note,
+                    "cost_usd": pricing.cost(link.run)} for link in plan.links])
+        json.dump({
+            "pricing_retrieved": pricing.retrieved,
+            "versions": summarise_plans(rows),
+            "plans": rows,
+            "unlinked_runs": [{"agent_id": r.agent_id, "agent": r.agent, "start": r.start.isoformat(),
+                               "project": project_of(r.cwd), "cost_usd": pricing.cost(r)} for r in unlinked],
+            "planner_runs_without_plan": [{"agent_id": r.agent_id, "start": r.start.isoformat(),
+                                           "project": project_of(r.cwd), "cost_usd": pricing.cost(r)}
+                                          for r in planless],
+        }, sys.stdout, indent=2, default=str)
+        print()
+        return
+
+    def agent_cell(row: dict, agent: str) -> str:
+        return f"{row[agent]['runs']} / {fmt_usd(row[agent]['cost_usd'])}"
+
+    if args.list:
+        headers = ["start", "project", "plan", "version", "links e/i"] + [f"{a} n/$" for a in AGENTS] + ["total", "$"]
+        table = [[
+            r["start"][:16], r["project"], r["plan"], r["version"], f"{r['exact_links']}/{r['inferred_links']}",
+            *(agent_cell(r, a) for a in AGENTS), fmt_tokens(r["total_tokens"]), fmt_usd(r["cost_usd"]),
+        ] for r in rows]
+    else:
+        headers = (["planner version", "first plan", "plans", "links e/i", "planner $"]
+                   + [f"{a} runs / $" for a in DOWNSTREAM]
+                   + ["median plan", "median plan $", "p90 plan $", "total $"])
+        table = [[
+            s["version"], s["first_plan"][:10], str(s["plans"]), f"{s['exact_links']}/{s['inferred_links']}",
+            fmt_usd(s[f"median_{PLANNER}_cost_usd"]),
+            *(f"{s[f'median_{a}_runs']:g} / {fmt_usd(s[f'median_{a}_cost_usd'])}" for a in DOWNSTREAM),
+            fmt_tokens(s["median_plan_tokens"]), fmt_usd(s["median_plan_cost_usd"]),
+            fmt_usd(s["p90_plan_cost_usd"]), fmt_usd(s["total_cost_usd"]),
+        ] for s in summarise_plans(rows)]
+    print_table(headers, table)
+    print(f"\nA plan's runs: the planner runs that wrote it, and the runs briefed with it. "
+          f"{'Per plan' if args.list else 'Medians per plan'}; links e/i = runs whose brief names the plan (exact) / "
+          f"whose brief names several plans or none, matched by their session and start time (inferred).")
+    print(f"Not in any plan: {len(unlinked)} implementer, simplify or verifier runs ({fmt_usd(spent(unlinked))}), "
+          f"and {len(planless)} planner runs that wrote no plan file ({fmt_usd(spent(planless))}).")
+    print(f"$ = API-equivalent at list prices ({pricing.retrieved}), not what your plan is billed.")
+    if pricing.unpriced:
+        print(f"Runs with unpriced models left out of $: {dict(pricing.unpriced)}")
+
+
 def cmd_versions(args) -> None:
     runs, history, plugin = collect(args)
     store = history.store
@@ -341,6 +463,14 @@ def main(argv=None) -> None:
     filters(p)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_runs)
+
+    p = sub.add_parser("plans", help="each plan's planner, implementer, simplify and verifier runs, per planner version")
+    p.add_argument("--since", help="only plans begun on or after this date (YYYY-MM-DD)")
+    p.add_argument("--project", help="only plans in projects whose name contains this text")
+    fmt = p.add_mutually_exclusive_group()
+    fmt.add_argument("--list", action="store_true", help="one line per plan")
+    fmt.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_plans)
 
     p = sub.add_parser("versions", help="every version of each agent, with where it came from")
     filters(p)
