@@ -1,5 +1,49 @@
 # AI journal
 
+## 2026-12-27 13:02 EST — commit 5fb5d00
+
+**Goal:** agents get only what is directed at them and specific to their job. The user's messages and the chat's questions and answers are no longer passed to them as background.
+
+- `planner`, `implementer`, `manual-verifier` descriptions: the orchestrator sends nothing beyond the brief and job-specific follow-ups. A user message or Q&A goes in only when it is directed at that agent and specific to its plan, unit or checks, and then only that part. The verifier's "user decisions since" is limited to those that apply to its checks.
+- The same three agents' "Fresh context": replaced "may be copied to you as background" with "You get only your brief and coordinator messages about your own job. Ignore anything else that reaches you." It no longer lists what is not sent, since that list wrongly covered answers and decisions the agents are meant to get (simplify review).
+- README: one working-rules line on the above.
+
+## 2026-12-27 13:10 EST — commit 5fb5d00
+
+**Goal:** apply the whole-file simplify review of the agent files, so the "new planner after approval" rule covers every phase, agrees with the implementer's rules, and is stated once.
+
+- `planner` Phase 1: the one fix-routing sentence now holds the trigger for every phase (3, 4 and 5): a fix that adds a file, function, type, component or unit, touches more than one unit's files, or changes what the approved plan decided goes first to a new planner. A mismatch needs a new planner only when its resolution changes the plan. Phase 3 *Fixing* points to Phase 1.
+- `planner` step 7: revise only the affected units (no "as in step 6" full rewrite), return unit ids instead of line ranges (the orchestrator greps them), and drop repeated rules. The self-check allows step 6 and step 7 replies. The description covers an Approve with no notes and passes a summarized planner's report to the new one. The summarized-planner report says what it holds. Fixed the comma splice in the code-review sentence.
+- `implementer`: a mismatch goes to "a new planner, if the plan must change". A new implementer after CONTEXT SUMMARIZED gets the old one's LEFT UNDONE.
+- README: the diagram shows the new-planner path for fixes, and line 36 no longer repeats the skip-test-files rule.
+
+## 2026-12-27 12:58 EST — commit 5fb5d00
+
+**Goal:** apply the simplify review of the "new planner after approval" change, so its rules don't contradict the Approve-notes step or the verifier's cleanup, and say how a new planner extends an approved plan.
+
+- `planner` description: a planner is done once it has recorded any Approve notes (the earlier wording forbade sending them). Dropped the sentence that repeated the answer and annotation routing.
+- `planner` Phase 3: the *Fixing* bullet is now just the trigger for a new planner, with no repeat of the brief or the implementer routing. The code-review paragraph states the test-file rule and its reason once, and says a dropped test finding is not a finding about the change.
+- `planner` Plannotator step 7: a new planner given approved plan files revises them in place, adds `brief:` markers and Section 3a waves for new units, and returns review only when approved behaviour changes. Otherwise it returns the new line ranges.
+- "Fresh context" in all three agents: stop and send the usual report marked CONTEXT SUMMARIZED, with what is left undone marked. The verifier cleans up and fills in "For the next verifier". The planner says what state its plan files are in.
+- README: names the three agents that stop on summary, and drops the repeated "before tests" clause.
+
+## 2026-12-27 12:45 EST — commit 5fb5d00
+
+**Goal:** after approval, no planner gets reused and grows its context. Once a plan is approved, every later plan change goes to a new planner. Any agent whose context gets summarized stops and hands back instead of working on from a lossy summary. In the login-app run, the coordinator kept messaging the original planner with findings and a whole fix round until its context ran out, and it carried on from the summary anyway.
+
+- `planner` description: answers, annotations and Approve notes go to the same planner only until approval. After that, mismatches, fix rounds, follow-ups and new requests each get a new planner, briefed with the new input word for word.
+- `planner` Phase 1: a new planner revises the plan for a mismatch.
+- `planner` Phase 3 *Fixing*: fixes that add a file, function, type, component or unit, touch more than one unit's files, or need a user decision go to a new planner, which adds fix units to the same plan files. Other fixes go straight to new implementers.
+- `planner`, `implementer`, `manual-verifier` "Fresh context": when summarized, stop and report what is done, what is left and the state of the changed files.
+- README: one working-rules line on the above.
+
+## 2026-12-27 11:07 EST — commit 5fb5d00
+
+**Goal:** the Phase 3 code review runs before any tests are written, so it must not read or report on test files the change hasn't touched, including findings about missing tests, missing coverage, or existing tests the change will break.
+
+- `planner`: the Phase 3 code-review brief now says this in plain words and why (Phase 4 plans the test updates, the Phase 5 test run catches the rest). Any such finding the review still returns is dropped, not fixed or listed.
+- README: the code-review sentence says it skips untouched tests and doesn't flag missing or out-of-date ones.
+
 ## 2026-12-26 23:10 EST — commit 5044f5c
 
 **Goal:** apply a simplify review of the whole files read together (not just the diff), so the agents stop contradicting each other and each rule lives in one place. Phase 0 reproduction now runs before planning.

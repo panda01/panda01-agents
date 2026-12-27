@@ -28,12 +28,14 @@ flowchart LR
   review --> clean
   simplify --> clean
   clean -- "No, fix together" --> code
+  clean -- "Fix changes the plan" --> newplan["new planner: add fix units"]
+  newplan --> code
   clean -- "Yes" --> tests["implementer: tests, if planned"]
   tests --> testreview["simplify: light check of the new tests"]
   testreview --> checks["Checks on the changed files: tests, types, lint"]
 ```
 
-The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It runs alongside the verifier, or right after it when running both would go over that limit. The `simplify` agent runs as soon as there's room. Duplicates it finds (new ones and old ones in code the change builds on) and cleanups inside code the change edits are fixed along with any bugs; optional suggestions are listed for you to decide on.
+The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It doesn't flag missing or out-of-date tests (those come later). It runs alongside the verifier, or right after it when running both would go over that limit. The `simplify` agent runs as soon as there's room. Duplicates it finds (new ones and old ones in code the change builds on) and cleanups inside code the change edits are fixed along with any bugs; optional suggestions are listed for you to decide on.
 
 ## Add to a project
 
@@ -105,8 +107,10 @@ These apply in every project:
 - The implementer never runs git commands that change anything, so its work is left uncommitted for you to review.
 - Every plan is two linked files: a short summary you review, and the full plan the agents build from. Approving the summary approves both.
 - Each implementer reads only its own unit's section of the full plan, plus the shared contracts and anything its unit names, by line range. Nothing is copied, so nothing drifts.
+- Agents get only what is meant for them. Your messages and the questions and answers in chat are not passed to an agent unless one is directed at it and specific to its job.
 - Plans come with the research already done and its sources listed. The only open questions are ones you have to decide.
 - The planner asks each question in chat (AskUserQuestion) as soon as it comes up, during research or while writing the plan, instead of saving questions for the end. It pauses, gets the answer, and carries on, so the finished plan has no open questions.
+- Once a plan is approved and any Approve notes are recorded, its planner is done. Any later change to the plan (a mismatch, a fix round, a follow-up) is made by a new planner. The planner, implementer and manual-verifier stop when their context gets summarized and hand back what is left, so a new one picks up.
 - For tasks that involve code, the planner, implementer and manual-verifier use a language server (the `LSP` tool) for definitions, references and callers. If none is installed for the project's language, the planner asks you to install one (for example `/plugin install typescript-lsp@claude-plugins-official`) before planning, or to go ahead with text search only.
 - The goal is no new duplicate code. Plans reuse or extend existing code before adding new code, search by name and by value (the same strings, numbers, keys and paths), and show what was searched. Duplicates that already exist in code the change builds on are folded into one.
 - Tests are written only after the change has passed both the manual check and the code review.
