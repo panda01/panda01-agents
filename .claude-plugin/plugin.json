@@ -1,6 +1,6 @@
 {
   "name": "panda01-agents",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Planner, implementer, manual-verifier and simplify agents that plan, build and check a change in any repository.",
   "author": {
     "name": "panda01"

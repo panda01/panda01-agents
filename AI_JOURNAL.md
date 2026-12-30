@@ -1,5 +1,15 @@
 # AI journal
 
+## 2026-12-28 12:43 EST — commit d9a84dc
+
+**Goal:** when the orchestrator already knows what to do (the user said what to change), it skips the planner: no plan is written or reviewed. Only planning is skipped; every later step still runs.
+
+- `planner` description: use it only when the orchestrator does not already know what to do. When it does, the change goes to an implementer with a direct brief. The description lists the later steps, since their rules otherwise reach the orchestrator only through a plan: Mode A for a bug; then the verifier, the code review (no `--fix`, changed lines only, no untouched tests) and `simplify` on one revision; fixes through new implementers; tests only if asked; then the checks on the changed files. Dropped "always, however small" and the line that forced a plan for agent, config and repo changes.
+- `implementer`: accepts a direct brief (the request word for word, the files it may edit, the exact change in each, the language server). The brief is its plan for every rule, mismatches included. It reports BLOCKED if the brief leaves out the files or the change.
+- `manual-verifier`: with no plan, the brief gives the request and what to check, in place of the plan's test steps.
+- README: the diagram shows the skip path for bugs and features, and the working rules say when the planner is skipped.
+- `plugin.json`: 1.3.0 → 1.4.0.
+
 ## 2026-12-27 14:20 EST — commit e801701
 
 **Goal:** see what a plan costs end to end, so each planner version can be judged by the planner's own spend plus the implementer, simplify and manual-verifier runs that carried out its plans, not by its own spend alone.

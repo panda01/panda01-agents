@@ -16,8 +16,10 @@ Shared [Claude Code](https://code.claude.com/docs) subagents for planning, build
 ```mermaid
 flowchart LR
   bug["Bug report"] --> repro["manual-verifier: reproduce"]
-  repro --> plan["planner: write plan"]
-  feature["Feature or refactor"] --> plan
+  repro --> known{"Already know what to do?"}
+  feature["Feature or refactor"] --> known
+  known -- "No" --> plan["planner: write plan"]
+  known -- "Yes, skip the plan" --> code
   plan --> approve{"User approves?"}
   approve -- "No, revise" --> plan
   approve -- "Yes" --> code["implementer: source code"]
@@ -102,7 +104,7 @@ Without these, the agents play it safe: they treat the development database as i
 
 These apply in every project:
 
-- No code is written until the plan is approved.
+- No code is written until the plan is approved. When the main session already knows what to do (you said what to change), it skips the planner and briefs an implementer directly; every later check still runs.
 - At most 2 agents run at once.
 - The implementer never runs git commands that change anything, so its work is left uncommitted for you to review.
 - Every plan is two linked files: a short summary you review, and the full plan the agents build from. Approving the summary approves both.
