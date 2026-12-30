@@ -1,5 +1,14 @@
 # AI journal
 
+## 2026-12-30 09:21 EST — commit 4476754
+
+**Goal:** one fix list per Phase 3 round, without merging the reviewers. The `code-review` skill (bugs) and the `simplify` agent (quality) stay separate, focused passes. The orchestrator now merges their reports and the verifier's into one deduplicated list, so overlapping findings are fixed once and in a consistent way.
+
+- `planner` Phase 3: a new "One fix list" step, run before any fix. It has five parts: collect what to fix and what goes to the user; merge items that share a file:line or a cause, naming every source; settle overlaps (a bug fix and a cleanup on the same code become one change, or the bug fix wins and the cleanup goes to the user; a bug that other copies of an existing duplicate share goes to the user); group entries by owning unit, sending plan-changing entries to a new planner; and show the user the list once. "Fixing" now briefs each unit's implementer with its entries, and later rounds don't raise settled items again unless their code changed.
+- `planner` description: the step list mentions the merge.
+- README: the diagram has a merge node, and the prose explains why the reviewers stay separate and what the merge does.
+- `plugin.json`: 1.4.0 → 1.5.0.
+
 ## 2026-12-28 12:43 EST — commit d9a84dc
 
 **Goal:** when the orchestrator already knows what to do (the user said what to change), it skips the planner: no plan is written or reviewed. Only planning is skipped; every later step still runs.

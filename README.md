@@ -26,9 +26,10 @@ flowchart LR
   code --> verify["manual-verifier: check"]
   code --> review["Code review"]
   code --> simplify["simplify: suggest cleanups"]
-  verify --> clean{"All clean?"}
-  review --> clean
-  simplify --> clean
+  verify --> merge["Merge into one fix list"]
+  review --> merge
+  simplify --> merge
+  merge --> clean{"All clean?"}
   clean -- "No, fix together" --> code
   clean -- "Fix changes the plan" --> newplan["new planner: add fix units"]
   newplan --> code
@@ -37,7 +38,7 @@ flowchart LR
   testreview --> checks["Checks on the changed files: tests, types, lint"]
 ```
 
-The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It doesn't flag missing or out-of-date tests (those come later). It runs alongside the verifier, or right after it when running both would go over that limit. The `simplify` agent runs as soon as there's room. Duplicates it finds (new ones and old ones in code the change builds on) and cleanups inside code the change edits are fixed along with any bugs; optional suggestions are listed for you to decide on.
+The main Claude Code session starts each agent and passes work between them, with at most 2 agents running at once. The code review uses Claude Code's built-in `code-review` skill. It doesn't flag missing or out-of-date tests (those come later). It runs alongside the verifier, or right after it when running both would go over that limit. The `simplify` agent runs as soon as there's room. The review and `simplify` stay separate so each pass keeps its focus, but once they and the verifier are done the main session merges their reports into one fix list: findings with the same cause become one entry, a bug fix and a cleanup on the same code become one change, and the entries are grouped by the unit that owns them. Duplicates `simplify` finds (new ones and old ones in code the change builds on) and cleanups inside code the change edits are fixed along with any bugs; optional suggestions are listed for you to decide on.
 
 ## Add to a project
 
